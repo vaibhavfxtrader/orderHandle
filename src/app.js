@@ -86,7 +86,12 @@ function toOrder(o) {
     createdBy: usernameOf(o.created_by),
     createdAt: o.created_at,
     updatedAt: o.updated_at,
-    lines: o.lines.map((l) => ({ shape: l.shape, size: lineSize(l), pcs: l.pcs })),
+    lines: o.lines.map((l) => ({
+      shape: l.shape,
+      size: lineSize(l),
+      pcs: l.pcs,
+      fancy: l.fancy ?? null,
+    })),
     events: o.events.map((e) => ({
       stage: e.stage,
       at: e.created_at,
@@ -117,6 +122,25 @@ function getOrder(id) {
   return order ? toOrder(order) : null;
 }
 
+function readFancy(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const strokes = Array.isArray(raw.strokes) ? raw.strokes : [];
+  const clean = strokes
+    .filter((s) => Array.isArray(s))
+    .map((s) =>
+      s
+        .filter((p) => Array.isArray(p) && p.length === 2)
+        .map(([x, y]) => [Math.round(Number(x)), Math.round(Number(y))])
+        .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= 300 && y <= 300)
+    )
+    .filter((s) => s.length >= 2);
+  if (clean.length === 0) return null;
+  // Keep the payload small: a fair sketch is a few hundred points.
+  const points = clean.reduce((n, s) => n + s.length, 0);
+  if (points > 3000) throw new HttpError(400, 'That drawing has too many points; try a simpler sketch.');
+  return { size: String(raw.size ?? '').trim().slice(0, 40), strokes: clean };
+}
+
 function readOrderInput(body) {
   const color = String(body?.color ?? '').trim();
   const orderSize = String(body?.size ?? '').trim();
@@ -129,6 +153,7 @@ function readOrderInput(body) {
       // Each line carries its own size, so one order can hold several sizes.
       size: String(l?.size ?? orderSize).trim().slice(0, 40),
       pcs: Number(l?.pcs),
+      fancy: readFancy(l?.fancy),
     }))
     .filter((l) => l.shape || l.size || l.pcs);
 

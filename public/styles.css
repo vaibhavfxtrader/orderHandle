@@ -189,6 +189,61 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   margin-top: 1px;
 }
 
+/* ---- fancy shape drawer ---- */
+.drawDialog {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  overflow-y: auto;
+}
+.drawDialog[hidden] { display: none; }
+.drawPanel {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+.drawPanel h2 { margin: 0; font-size: 1.05rem; }
+.drawHint { margin: 0; font-size: 0.85rem; }
+.drawWrap { border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+#drawCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  touch-action: none;
+  cursor: crosshair;
+}
+.drawRow label { margin-bottom: 0; }
+.drawTools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.drawPanel .ghost { width: 100%; }
+.lineRow .drawShape { color: var(--accent); }
+.lineRow .lineCanvas {
+  grid-column: 1 / -1;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.fancyList { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.fancyFigure { margin: 0; text-align: center; }
+.fancyCanvas {
+  width: 96px;
+  height: 96px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+}
+.fancyFigure figcaption { font-size: 0.72rem; margin-top: 4px; max-width: 96px; }
+
 /* ---- piece-count dialog ---- */
 .pcsDialog {
   position: fixed;

@@ -125,12 +125,30 @@
     </div>
   </div>
 
+  <!-- Draw a fancy shape with its own size, attached to one order line. -->
+  <div class="drawDialog" id="drawDialog" hidden>
+    <div class="drawPanel" role="dialog" aria-modal="true" aria-labelledby="drawTitle">
+      <h2 id="drawTitle">Draw the fancy shape</h2>
+      <p class="muted drawHint">Sketch the stone outline with your finger or mouse.</p>
+      <div class="drawWrap"><canvas id="drawCanvas" width="300" height="300"></canvas></div>
+      <div class="drawRow"><label>Fancy size <input id="drawSize" maxlength="40" placeholder="e.g. 12x9 mm" /></label></div>
+      <div class="drawTools">
+        <button type="button" class="ghost" data-draw="clear">Clear</button>
+        <button type="button" class="ghost" data-draw="undo">Undo</button>
+      </div>
+      <button type="button" class="primary" data-draw="save">✓ Use this shape</button>
+      <button type="button" class="ghost" data-draw="cancel">Cancel</button>
+    </div>
+  </div>
+
   <template id="lineRowTpl">
     <div class="lineRow">
       <input class="shape" placeholder="Shape (e.g. Oval)" required maxlength="40" />
       <input class="size" placeholder="Size (e.g. 8x6 mm)" required maxlength="40" />
       <input class="pcs" type="number" min="1" step="1" placeholder="Pcs" required />
       <button type="button" class="link removeLine">Remove</button>
+      <button type="button" class="link drawShape">✎ Fancy shape</button>
+      <canvas class="lineCanvas" hidden></canvas>
     </div>
   </template>
 
@@ -145,6 +163,7 @@
       </div>
       <div class="meta muted"></div>
       <ul class="tagList"></ul>
+      <div class="fancyList"></div>
       <p class="notes" hidden></p>
       <ol class="stageTrack"></ol>
       <div class="stageMeta muted"></div>

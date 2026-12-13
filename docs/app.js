@@ -174,6 +174,183 @@ $('#moreMenu').addEventListener('click', (e) => {
   if (e.target.id === 'moreMenu') closeSheet();
 });
 
+// ---------- fancy shape drawer ----------
+// dpp (device pixel ratio) scales the canvas so strokes stay crisp on phones.
+const DRAW_SIZE = 300;
+const drawState = { row: null, strokes: [], current: null };
+
+function canvasCtx() {
+  const canvas = $('#drawCanvas');
+  canvas.width = DRAW_SIZE;
+  canvas.height = DRAW_SIZE;
+  return canvas.getContext('2d');
+}
+
+function redrawCanvas() {
+  const ctx = canvasCtx();
+  ctx.fillStyle = '#1e2923';
+  ctx.fillRect(0, 0, DRAW_SIZE, DRAW_SIZE);
+  // Faint guide cross, so the sketch has a centre to size against.
+  ctx.strokeStyle = '#2c3b32';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(DRAW_SIZE / 2, 0);
+  ctx.lineTo(DRAW_SIZE / 2, DRAW_SIZE);
+  ctx.moveTo(0, DRAW_SIZE / 2);
+  ctx.lineTo(DRAW_SIZE, DRAW_SIZE / 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#39b87a';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const stroke of drawState.strokes) {
+    if (stroke.length < 2) continue;
+    ctx.beginPath();
+    ctx.moveTo(stroke[0][0], stroke[0][1]);
+    for (const [x, y] of stroke.slice(1)) ctx.lineTo(x, y);
+    ctx.stroke();
+  }
+}
+
+function canvasPoint(event) {
+  const canvas = $('#drawCanvas');
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = DRAW_SIZE / (rect.width || DRAW_SIZE);
+  const scaleY = DRAW_SIZE / (rect.height || DRAW_SIZE);
+  return [
+    Math.round((event.clientX - rect.left) * scaleX),
+    Math.round((event.clientY - rect.top) * scaleY),
+  ];
+}
+
+function openDrawer(row) {
+  drawState.row = row;
+  drawState.strokes = row.fancy && Array.isArray(row.fancy.strokes) ? row.fancy.strokes.map((s) => s.map((p) => [...p])) : [];
+  drawState.current = null;
+  $('#drawSize').value = row.fancy?.size ?? row.querySelector('.size').value ?? '';
+  redrawCanvas();
+  $('#drawDialog').hidden = false;
+}
+
+function closeDrawer() {
+  drawState.row = null;
+  drawState.strokes = [];
+  drawState.current = null;
+  $('#drawDialog').hidden = true;
+}
+
+function saveDrawing() {
+  const row = drawState.row;
+  if (!row) return;
+  const strokes = drawState.strokes.filter((s) => s.length >= 2);
+  const size = $('#drawSize').value.trim().slice(0, 40);
+  if (strokes.length === 0) {
+    row.fancy = null;
+  } else {
+    row.fancy = { size, strokes };
+    // The drawing's size fills the line's size box when it is still empty.
+    if (size && !row.querySelector('.size').value.trim()) row.querySelector('.size').value = size;
+  }
+  renderLineCanvas(row);
+  closeDrawer();
+}
+
+function drawFancyPreview(canvas, strokes) {
+  const size = 120;
+  canvas.width = size;
+  canvas.height = size;
+  canvas.className = 'fancyCanvas';
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1e2923';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#39b87a';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const k = size / DRAW_SIZE;
+  for (const stroke of strokes) {
+    if (stroke.length < 2) continue;
+    ctx.beginPath();
+    ctx.moveTo(stroke[0][0] * k, stroke[0][1] * k);
+    for (const [x, y] of stroke.slice(1)) ctx.lineTo(x * k, y * k);
+    ctx.stroke();
+  }
+}
+
+function renderLineCanvas(row) {
+  const canvas = row.querySelector('.lineCanvas');
+  if (!canvas) return;
+  if (!row.fancy) {
+    canvas.hidden = true;
+    return;
+  }
+  canvas.hidden = false;
+  canvas.width = 120;
+  canvas.height = 120;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1e2923';
+  ctx.fillRect(0, 0, 120, 120);
+  ctx.strokeStyle = '#39b87a';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const k = 120 / DRAW_SIZE;
+  for (const stroke of row.fancy.strokes) {
+    if (stroke.length < 2) continue;
+    ctx.beginPath();
+    ctx.moveTo(stroke[0][0] * k, stroke[0][1] * k);
+    for (const [x, y] of stroke.slice(1)) ctx.lineTo(x * k, y * k);
+    ctx.stroke();
+  }
+}
+
+let drawing = false;
+const drawCanvasEl = $('#drawCanvas');
+drawCanvasEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  drawing = true;
+  drawState.current = [canvasPoint(e)];
+  drawState.strokes.push(drawState.current);
+  drawCanvasEl.setPointerCapture?.(e.pointerId);
+});
+drawCanvasEl.addEventListener('pointermove', (e) => {
+  if (!drawing || !drawState.current) return;
+  e.preventDefault();
+  drawState.current.push(canvasPoint(e));
+  redrawCanvas();
+});
+const endStroke = () => {
+  if (!drawing) return;
+  drawing = false;
+  // Drop taps that made no line.
+  if (drawState.current && drawState.current.length < 2) drawState.strokes.pop();
+  drawState.current = null;
+};
+drawCanvasEl.addEventListener('pointerup', endStroke);
+drawCanvasEl.addEventListener('pointerleave', endStroke);
+drawCanvasEl.addEventListener('pointercancel', endStroke);
+
+document.querySelectorAll('[data-draw]').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const action = btn.dataset.draw;
+    if (action === 'clear') {
+      drawState.strokes = [];
+      redrawCanvas();
+    } else if (action === 'undo') {
+      drawState.strokes.pop();
+      redrawCanvas();
+    } else if (action === 'save') {
+      saveDrawing();
+    } else if (action === 'cancel') {
+      closeDrawer();
+    }
+  })
+);
+$('#drawDialog').addEventListener('click', (e) => {
+  if (e.target.id === 'drawDialog') closeDrawer();
+});
+
 let searchTimer;
 $('#search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -234,6 +411,18 @@ function renderOrder(order) {
   for (const line of order.lines) {
     tags.append(el('li', 'tag', `${line.shape} · ${lineSize(order, line)} — ${line.pcs} pcs`));
   }
+
+  // Drawn fancy shapes, shown under the chips with their size.
+  const fancyList = card.querySelector('.fancyList');
+  order.lines.forEach((line) => {
+    if (!line.fancy || !Array.isArray(line.fancy.strokes) || line.fancy.strokes.length === 0) return;
+    const figure = el('figure', 'fancyFigure');
+    const canvas = el('canvas');
+    drawFancyPreview(canvas, line.fancy.strokes);
+    const caption = el('figcaption', 'muted', `${line.shape}${line.fancy.size ? ` · ${line.fancy.size}` : ''}`);
+    figure.append(canvas, caption);
+    fancyList.append(figure);
+  });
 
   if (order.notes) {
     const notes = card.querySelector('.notes');
@@ -314,6 +503,8 @@ function addLineRow(shape = '', size = '', pcs = '') {
   row.querySelector('.removeLine').addEventListener('click', () => {
     if ($('#lineRows').children.length > 1) row.remove();
   });
+  row.querySelector('.drawShape').addEventListener('click', () => openDrawer(row));
+  renderLineCanvas(row);
   $('#lineRows').append(row);
 }
 
@@ -342,6 +533,7 @@ $('#newOrderForm').addEventListener('submit', (e) => {
       shape: row.querySelector('.shape').value.trim(),
       size: row.querySelector('.size').value.trim(),
       pcs: Number(row.querySelector('.pcs').value),
+      fancy: row.fancy ?? null,
     }))
     .filter((l) => l.shape || l.size || l.pcs);
 

@@ -128,9 +128,9 @@ test('one order can hold several sizes, each with its own shape and pcs', async 
   assert.equal(created.status, 201);
   const order = created.data.order;
   assert.deepEqual(order.lines, [
-    { shape: 'Oval', size: '8x6 mm', pcs: 12 },
-    { shape: 'Round', size: '6x6 mm', pcs: 8 },
-    { shape: 'Pear', size: '10x7 mm', pcs: 5 },
+    { shape: 'Oval', size: '8x6 mm', pcs: 12, fancy: null },
+    { shape: 'Round', size: '6x6 mm', pcs: 8, fancy: null },
+    { shape: 'Pear', size: '10x7 mm', pcs: 5, fancy: null },
   ]);
   assert.deepEqual(order.sizes, ['8x6 mm', '6x6 mm', '10x7 mm']);
   assert.equal(order.totalPcs, 25);
@@ -165,6 +165,36 @@ test('urgent orders are flagged, sorted first and filterable', async () => {
   assert.ok(only.data.orders.every((o) => o.urgent === true));
 });
 
+test('a fancy shape drawing is kept with its line and size', async () => {
+  const strokes = [[[10, 10], [50, 20], [80, 60]], [[20, 90], [40, 70]]];
+  const created = await call('POST', '/api/orders', {
+    cookie: ownerCookie,
+    body: {
+      color: 'Blue',
+      customer: 'Fancy',
+      lines: [
+        { shape: 'Freeform', size: '12x9 mm', pcs: 1, fancy: { size: '12x9 mm', strokes } },
+        { shape: 'Oval', size: '8x6 mm', pcs: 2 },
+      ],
+    },
+  });
+  assert.equal(created.status, 201);
+  const [drawn, plain] = created.data.order.lines;
+  assert.deepEqual(drawn.fancy, { size: '12x9 mm', strokes });
+  assert.equal(plain.fancy, null, 'lines without a drawing stay null');
+
+  // Out-of-range points are dropped; a drawing left with none is discarded.
+  const cleaned = await call('POST', '/api/orders', {
+    cookie: ownerCookie,
+    body: {
+      color: 'Red',
+      lines: [{ shape: 'Odd', size: '5x5', pcs: 1, fancy: { size: '5x5', strokes: [[[-5, 9], [400, 9]]] } }],
+    },
+  });
+  assert.equal(cleaned.status, 201);
+  assert.equal(cleaned.data.order.lines[0].fancy, null, 'offscreen strokes are discarded');
+});
+
 test('stages tick one at a time with a pcs count, up to ready', async () => {
   const created = await call('POST', '/api/orders', {
     cookie: staffCookie,
@@ -183,8 +213,8 @@ test('stages tick one at a time with a pcs count, up to ready', async () => {
   assert.match(order.orderNo, /^ORD-\d{4}$/);
   assert.equal(order.totalPcs, 20);
   assert.deepEqual(order.lines, [
-    { shape: 'Oval', size: '8x6 mm', pcs: 12 },
-    { shape: 'Round', size: '8x6 mm', pcs: 8 },
+    { shape: 'Oval', size: '8x6 mm', pcs: 12, fancy: null },
+    { shape: 'Round', size: '8x6 mm', pcs: 8, fancy: null },
   ]);
 
   // A tick must say how many pcs came out.
