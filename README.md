@@ -67,6 +67,6 @@ shows it in the service's Environment tab.
 ## Tests
 
 ```powershell
-npm test                      # server app + live site build checks
-node test/live-check.mjs      # confirms the published Pages site is up to date
+npm test                      # server app + GitHub Pages build + responsive checks
+node scripts/live-check.mjs   # confirms the published Pages site is up to date
 ```
