@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f1512" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="description" content="Gemstone order tracker with five-stage progress ticks." />
   <title>Gemstone Orders</title>
   <link rel="stylesheet" href="styles.css" />
@@ -12,25 +13,23 @@
   <header class="topbar">
     <div class="brand">◆ Gemstone Orders</div>
     <div class="who">
-      <span class="muted" id="storageNote">Saved in this browser</span>
+      <span class="muted" id="whoNote">Saved in this browser</span>
     </div>
   </header>
 
   <main>
     <section id="appView" class="view">
-      <div class="toolbar">
+      <div class="page-head">
         <h1>Orders</h1>
-        <div class="actions">
-          <button id="exportBtn" class="ghost" title="Download a backup file of all orders">Export</button>
-          <button id="importBtn" class="ghost" title="Restore orders from a backup file">Import</button>
-          <input id="importFile" type="file" accept="application/json" hidden />
-          <button id="newOrderBtn" class="primary">+ New order</button>
-        </div>
+        <p class="muted page-sub" id="storageNote">Saved in this browser</p>
       </div>
 
       <div class="filters">
-        <input id="search" type="search" placeholder="Search order no, customer, color, size, shape…" />
-        <select id="stageFilter">
+        <label class="search-field">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="search" type="search" placeholder="Search orders, shapes, sizes" />
+        </label>
+        <select id="stageFilter" aria-label="Filter by stage">
           <option value="">All stages</option>
           <option value="open">In progress</option>
           <option value="1">1 · Order written</option>
@@ -42,7 +41,7 @@
       </div>
 
       <div id="orderList" class="orders"></div>
-      <p id="emptyState" class="muted" hidden>No orders match.</p>
+      <p id="emptyState" class="muted empty" hidden>No orders match.</p>
     </section>
 
     <section id="newView" class="view card" hidden>
@@ -60,21 +59,53 @@
           <legend>Shapes, sizes and pieces</legend>
           <div class="lineHead"><span>Shape</span><span>Size</span><span>Pcs</span><span></span></div>
           <div id="lineRows"></div>
-          <button type="button" id="addLineBtn" class="ghost">+ Add shape</button>
+          <button type="button" id="addLineBtn" class="ghost add-line"><span class="btn-icon">+</span> Add shape</button>
         </fieldset>
 
         <label>Notes <textarea name="notes" rows="2" maxlength="1000"></textarea></label>
         <p class="error" id="newError" role="alert"></p>
-        <button type="submit" class="primary">Upload order</button>
+        <button type="submit" class="primary submit-order">Upload order</button>
       </form>
     </section>
   </main>
 
+  <!-- Phone-only bottom bar; hidden on desktop. -->
+  <!-- Tools live here: desktop shows them inline, phones use the bottom bar. -->
+  <div class="tools-row" id="toolsRow">
+    <button id="exportBtn" class="ghost" title="Download a backup file of all orders"><span class="btn-icon">⤓</span> Export</button>
+    <button id="importBtn" class="ghost" title="Restore orders from a backup file"><span class="btn-icon">⤒</span> Import</button>
+    <input id="importFile" type="file" accept="application/json" hidden />
+    <button id="newOrderBtn" class="primary new-order"><span class="btn-icon">+</span> New order</button>
+  </div>
+
+  <!-- Phone-only bottom bar. -->
+  <nav class="tabbar" aria-label="Sections">
+    <button type="button" data-tab="orders" class="tab active" aria-label="Orders">
+      <span class="tab-icon" aria-hidden="true">▤</span><span class="tab-label">Orders</span>
+    </button>
+    <button type="button" data-tab="new" class="tab tab-primary" aria-label="New order">
+      <span class="tab-icon" aria-hidden="true">+</span><span class="tab-label">New</span>
+    </button>
+    <button type="button" data-tab="more" class="tab" aria-label="Export and import" aria-expanded="false">
+      <span class="tab-icon" aria-hidden="true">⋯</span><span class="tab-label">Tools</span>
+    </button>
+  </nav>
+
+  <!-- Phone-only sheet opened by the Tools tab. -->
+  <div class="sheet" id="moreMenu" hidden>
+    <div class="sheet-panel" role="dialog" aria-label="Tools">
+      <h2>Tools</h2>
+      <button type="button" class="sheet-action" data-sheet="export">⤓ Export orders</button>
+      <button type="button" class="sheet-action" data-sheet="import">⤒ Import a backup</button>
+      <button type="button" class="ghost sheet-close" data-sheet="close">Close</button>
+    </div>
+  </div>
+
   <template id="lineRowTpl">
     <div class="lineRow">
       <input class="shape" placeholder="Shape (e.g. Oval)" required maxlength="40" />
-      <input class="size" placeholder="Size (e.g. 8x6 mm)" required maxlength="40" />
-      <input class="pcs" type="number" min="1" step="1" placeholder="Pcs" required />
+      <input class="size" placeholder="Size (e.g. 8x6 mm)" required maxlength="40" inputmode="text" />
+      <input class="pcs" type="number" min="1" step="1" placeholder="Pcs" required inputmode="numeric" />
       <button type="button" class="link removeLine">Remove</button>
     </div>
   </template>
@@ -82,7 +113,7 @@
   <template id="orderCardTpl">
     <article class="orderCard">
       <div class="orderHead">
-        <div>
+        <div class="orderTitle">
           <span class="orderNo"></span>
           <span class="customer muted"></span>
         </div>

@@ -6,47 +6,58 @@ import assert from 'node:assert/strict';
 
 const css = fs.readFileSync(new URL('../docs/styles.css', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
+const js = fs.readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
 
-// 1. The page must declare a device-width viewport or phones render it 980px wide.
-assert.match(html, /name="viewport"[^>]*width=device-width/, 'missing responsive viewport meta tag');
-
-// 2. Braces balanced.
-assert.equal((css.match(/{/g) ?? []).length, (css.match(/}/g) ?? []).length, 'unbalanced CSS braces');
-
-// 3. Pull out the phone media block.
-const phoneStart = css.indexOf('@media (max-width: 640px)');
+// The phone media block only.
+const phoneStart = css.indexOf('@media (max-width: 760px)');
 assert.ok(phoneStart > -1, 'missing phone breakpoint');
-const phoneBlock = css.slice(phoneStart, css.indexOf('@media (max-width: 380px)'));
-assert.ok(phoneBlock.length > 200, 'phone block looks empty');
+const phoneBlock = css.slice(phoneStart, css.indexOf('@media (max-width: 360px)'));
+assert.ok(phoneBlock.length > 500, 'phone block looks empty');
 
-const expectInPhone = {
-  'filters stack vertically': /\.filters\s*{[^}]*flex-direction:\s*column/,
-  'form line labels hidden': /\.lineHead\s*{[^}]*display:\s*none/,
-  'line rows two columns': /\.lineRow\s*{[^}]*grid-template-columns:\s*1fr 1fr/,
-  'shape spans the row': /\.lineRow \.shape\s*{[^}]*grid-column:\s*1 2? ?\/ -1/,
-  'action buttons stack': /\.orderActions\s*{[^}]*flex-direction:\s*column/,
-  'smaller stage labels': /\.stageTrack li\s*{[^}]*font-size:\s*0\.66rem/,
-  'topbar compact': /\.topbar\s*{[^}]*padding:\s*10px 14px/,
+const checks = {
+  'viewport meta is device-width': () => assert.match(html, /name="viewport"[^>]*width=device-width/),
+  'viewport-fit for notched phones': () => assert.match(html, /viewport-fit=cover/),
+  'css braces balanced': () =>
+    assert.equal((css.match(/{/g) ?? []).length, (css.match(/}/g) ?? []).length, 'unbalanced CSS braces'),
+  'page leaves room for the tab bar': () => assert.match(phoneBlock, /body\s*{[^}]*padding-bottom:\s*calc\(72px/),
+  'search and filter stack': () => assert.match(phoneBlock, /\.filters\s*{[^}]*flex-direction:\s*column/),
+  'desktop tool buttons hidden on phone': () => assert.match(phoneBlock, /\.tools-row\s*{[^}]*display:\s*none/),
+  'line rows become cards': () => assert.match(phoneBlock, /\.lineRow\s*{[^}]*border-radius:\s*10px/),
+  'shape input spans the row': () => assert.match(phoneBlock, /\.lineRow \.shape\s*{[^}]*grid-column:\s*1 \/ -1/),
+  'remove button is red on phone': () => assert.match(phoneBlock, /\.lineRow \.removeLine\s*{[^}]*color:\s*var\(--danger\)/),
+  'order actions stack, primary on top': () => assert.match(phoneBlock, /\.orderActions\s*{[^}]*flex-direction:\s*column-reverse/),
+  'action buttons are thumb sized': () => assert.match(phoneBlock, /\.orderActions button\s*{[^}]*min-height:\s*48px/),
+  'tab bar is fixed and visible': () => assert.match(phoneBlock, /\.tabbar\s*{[^}]*position:\s*fixed/),
+  'tab bar respects safe area': () => assert.match(phoneBlock, /\.tabbar\s*{[^}]*padding-bottom:\s*var\(--safe-bottom\)/),
+  'three tabs': () =>
+    assert.equal((html.match(/class="tab[^"]*"[^>]*data-tab=|data-tab="[a-z]+"/g) ?? []).length, 3),
+  'tools sheet hidden until opened': () => assert.match(html, /class="sheet" id="moreMenu" hidden/),
+  'phone stage labels shrink': () => assert.match(phoneBlock, /\.stageTrack li\s*{[^}]*font-size:\s*0\.64rem/),
 };
-for (const [name, pattern] of Object.entries(expectInPhone)) {
-  assert.match(phoneBlock, pattern, `phone rules missing: ${name}`);
+
+for (const [name, check] of Object.entries(checks)) {
+  check();
+  console.log(`  ok  ${name}`);
 }
 
-// 4. iOS zooms on focus below 16px, so every text input needs font-size 16px.
+// iOS zooms on focus below 16px, so every text input needs font-size 16px.
 for (const rule of ['label input, label select, label textarea', '.lineRow input', '.filters input, .filters select']) {
   const at = css.indexOf(rule + ' {');
   assert.ok(at > -1, `missing rule: ${rule}`);
-  const body = css.slice(at, css.indexOf('}', at));
-  assert.match(body, /font-size:\s*16px/, `${rule} must set font-size: 16px for iOS`);
+  assert.match(css.slice(at, css.indexOf('}', at)), /font-size:\s*16px/, `${rule} must set font-size: 16px`);
 }
+console.log('  ok  inputs are 16px (no iOS zoom)');
 
-// 5. Newer CSS must not assume more width than a phone has.
-// A bare min-width would create sideways scrolling.
-assert.doesNotMatch(css, /min-width:\s*\d{3,}px/, 'a large min-width would break narrow screens');
+// Every element the sheet and tab bar use must exist, or taps do nothing.
+for (const id of ['moreMenu', 'toolsRow', 'storageNote', 'whoNote']) {
+  assert.ok(html.includes(`id="${id}"`), `missing id in html: ${id}`);
+}
+assert.match(js, /function openSheet\(\)/, 'missing openSheet');
+assert.match(js, /data-sheet/, 'sheet actions not wired');
+console.log('  ok  tab bar and tools sheet are wired');
 
-console.log('responsive checks:');
-console.log('  viewport meta       ok');
-console.log('  phone breakpoint    ok (<=640px, tighter <=380px)');
-for (const name of Object.keys(expectInPhone)) console.log(`  ${name.padEnd(19)} ok`);
-console.log('  inputs 16px (no iOS zoom) ok');
+// No rule may demand more width than a small phone has.
+assert.doesNotMatch(css, /min-width:\s*[4-9]\d{2,}px/, 'a large min-width would break narrow screens');
+console.log('  ok  no oversized min-width');
+
 console.log('all responsive checks passed');

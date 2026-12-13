@@ -61,6 +61,7 @@ globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, v),
 };
+globalThis.window = { scrollTo() {} };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};
 

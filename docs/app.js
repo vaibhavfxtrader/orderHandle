@@ -57,8 +57,46 @@ const orderSizes = (order) => [...new Set(order.lines.map((l) => lineSize(order,
 function show(view) {
   $('#appView').hidden = view !== 'app';
   $('#newView').hidden = view !== 'new';
+  document.querySelectorAll('.tab').forEach((tab) => {
+    const active = (tab.dataset.tab === 'new') === (view === 'new') && tab.dataset.tab !== 'more';
+    tab.classList.toggle('active', active);
+  });
+  window.scrollTo({ top: 0, behavior: 'auto' });
   if (view === 'app') renderOrders();
 }
+
+// Phone bottom bar: Orders / New order / More.
+document.querySelectorAll('.tab').forEach((tab) =>
+  tab.addEventListener('click', () => {
+    if (tab.dataset.tab === 'new') $('#newOrderBtn').click();
+    else if (tab.dataset.tab === 'more') openSheet();
+    else show('app');
+  })
+);
+
+function openSheet() {
+  $('#moreMenu').hidden = false;
+  document.querySelector('[data-tab="more"]').setAttribute('aria-expanded', 'true');
+}
+
+function closeSheet() {
+  $('#moreMenu').hidden = true;
+  document.querySelector('[data-tab="more"]').setAttribute('aria-expanded', 'false');
+}
+
+document.querySelectorAll('[data-sheet]').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const action = btn.dataset.sheet;
+    if (action === 'export') $('#exportBtn').click();
+    else if (action === 'import') $('#importFile').click();
+    closeSheet();
+  })
+);
+
+// Tapping the dimmed backdrop closes the sheet.
+$('#moreMenu').addEventListener('click', (e) => {
+  if (e.target.id === 'moreMenu') closeSheet();
+});
 
 let searchTimer;
 $('#search').addEventListener('input', () => {
