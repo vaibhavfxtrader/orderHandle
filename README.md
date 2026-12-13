@@ -1,7 +1,13 @@
 # Gemstone Orders
 
-Order tracking for gemstone cutting: the owner (or staff the owner permits) uploads an
-order, and everyone with an account ticks off the five production stages one by one.
+**Live website:** https://vaibhavfxtrader.github.io/orderHandle/
+
+Order tracking for gemstone cutting: orders are written with each stone's colour and
+per-shape size, then move through five production stages, ticked one at a time.
+
+The live GitHub Pages site needs no sign-in and saves orders in your own browser.
+The Node app in this repo is the shared version: accounts, staff permissions, and one
+order list for everyone.
 
 ## Stages
 
@@ -11,16 +17,25 @@ order, and everyone with an account ticks off the five production stages one by 
 4. Gone for girdle
 5. Stone ready
 
-Stages must be ticked in order. The owner can untick the last one to correct a mistake.
+Stages must be ticked in order. The last one can be unticked to correct a mistake.
 
 ## An order holds
 
-- Stone **color** and **size**
-- A list of **shape + pcs** lines (e.g. Oval 12 pcs, Round 8 pcs)
+- Stone **colour**
+- One or more **shape lines**, each with its own **size** and piece count
+  (e.g. Oval · 8x6 mm · 12 pcs, Round · 6x6 mm · 8 pcs — all in one order)
 - Optional customer name and notes
 - Who wrote it, when, and who ticked each stage
 
-## Roles
+## Two versions
+
+| | Live site (`docs/`) | Node app |
+|---|---|---|
+| Sign-in & staff permissions | no | yes |
+| Shared order list | no — per browser | yes |
+| Needs a server | no | yes |
+
+## Roles (Node app)
 
 - **Owner** — always can upload, manages staff, can grant or revoke each staff member's upload permission, can untick and delete.
 - **Staff** — can sign in and tick stages. Can upload orders only if the owner granted them upload permission.
@@ -52,5 +67,6 @@ shows it in the service's Environment tab.
 ## Tests
 
 ```powershell
-npm test
+npm test                      # server app + live site build checks
+node test/live-check.mjs      # confirms the published Pages site is up to date
 ```
