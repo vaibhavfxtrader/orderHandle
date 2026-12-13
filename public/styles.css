@@ -106,7 +106,7 @@ fieldset.lines {
   margin: 4px 0 14px;
 }
 legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
-.lineRow { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-bottom: 8px; }
+.lineRow { display: grid; grid-template-columns: 1fr 130px 100px auto; gap: 8px; margin-bottom: 8px; }
 .lineRow input {
   padding: 9px 11px;
   background: var(--surface-2);
@@ -115,6 +115,19 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   color: var(--text);
   font: inherit;
 }
+.lineHead {
+  display: grid;
+  grid-template-columns: 1fr 130px 100px auto;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .lineRow, .lineHead { grid-template-columns: 1fr 1fr; }
+}
+.grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .grid-2 { grid-template-columns: 1fr; } }
 
 .error { color: var(--danger); min-height: 1.2em; margin: 8px 0 0; font-size: 0.9rem; }
 .muted { color: var(--muted); }

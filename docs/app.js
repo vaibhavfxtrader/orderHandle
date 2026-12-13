@@ -48,6 +48,10 @@ function fmtDate(iso) {
 
 const totalPcs = (order) => order.lines.reduce((sum, l) => sum + l.pcs, 0);
 
+// Older orders stored one size for the whole order; newer ones keep size per line.
+const lineSize = (order, line) => line.size ?? order.size ?? '';
+const orderSizes = (order) => [...new Set(order.lines.map((l) => lineSize(order, l)).filter(Boolean))];
+
 // ---------- views ----------
 
 function show(view) {
@@ -71,9 +75,8 @@ function visibleOrders() {
       if (stage === 'open' && o.stage >= STAGES.length) return false;
       if (stage && stage !== 'open' && o.stage !== Number(stage)) return false;
       if (!needle) return true;
-      return [o.orderNo, o.customer, o.color, o.size, ...o.lines.map((l) => l.shape)].some((field) =>
-        String(field ?? '').toLowerCase().includes(needle)
-      );
+      return [o.orderNo, o.customer, o.color, o.size, ...o.lines.map((l) => `${l.shape} ${lineSize(o, l)}`)]
+        .some((field) => String(field ?? '').toLowerCase().includes(needle));
     })
     .sort((a, b) => b.id - a.id);
 }
@@ -104,10 +107,12 @@ function renderOrder(order) {
   if (complete) badge.classList.add('done');
 
   card.querySelector('.meta').textContent =
-    `${order.color} · ${order.size} · ${totalPcs(order)} pcs · written ${fmtDate(order.createdAt)}`;
+    `${order.color} · ${orderSizes(order).join(', ')} · ${totalPcs(order)} pcs · written ${fmtDate(order.createdAt)}`;
 
   const shapeList = card.querySelector('.shapeList');
-  for (const line of order.lines) shapeList.append(el('li', null, `${line.shape} — ${line.pcs} pcs`));
+  for (const line of order.lines) {
+    shapeList.append(el('li', null, `${line.shape} · ${lineSize(order, line)} — ${line.pcs} pcs`));
+  }
 
   if (order.notes) {
     const notes = card.querySelector('.notes');
@@ -173,9 +178,10 @@ function renderOrder(order) {
 
 // ---------- new order ----------
 
-function addLineRow(shape = '', pcs = '') {
+function addLineRow(shape = '', size = '', pcs = '') {
   const row = $('#lineRowTpl').content.firstElementChild.cloneNode(true);
   row.querySelector('.shape').value = shape;
+  row.querySelector('.size').value = size;
   row.querySelector('.pcs').value = pcs;
   row.querySelector('.removeLine').addEventListener('click', () => {
     if ($('#lineRows').children.length > 1) row.remove();
@@ -188,7 +194,7 @@ $('#addLineBtn').addEventListener('click', () => addLineRow());
 $('#newOrderBtn').addEventListener('click', () => {
   $('#newOrderForm').reset();
   $('#lineRows').replaceChildren();
-  addLineRow('', '');
+  addLineRow('', '', '');
   $('#newError').textContent = '';
   show('new');
   $('#newOrderForm').querySelector('[name=color]').focus();
@@ -203,16 +209,19 @@ $('#newOrderForm').addEventListener('submit', (e) => {
   $('#newError').textContent = '';
   const form = new FormData(e.target);
   const color = String(form.get('color') ?? '').trim();
-  const size = String(form.get('size') ?? '').trim();
   const lines = [...$('#lineRows').children]
-    .map((row) => ({ shape: row.querySelector('.shape').value.trim(), pcs: Number(row.querySelector('.pcs').value) }))
-    .filter((l) => l.shape || l.pcs);
+    .map((row) => ({
+      shape: row.querySelector('.shape').value.trim(),
+      size: row.querySelector('.size').value.trim(),
+      pcs: Number(row.querySelector('.pcs').value),
+    }))
+    .filter((l) => l.shape || l.size || l.pcs);
 
   if (!color) return ($('#newError').textContent = 'Stone color is required.');
-  if (!size) return ($('#newError').textContent = 'Stone size is required.');
-  if (lines.length === 0) return ($('#newError').textContent = 'Add at least one shape with its piece count.');
+  if (lines.length === 0) return ($('#newError').textContent = 'Add at least one shape with its size and piece count.');
   for (const line of lines) {
     if (!line.shape) return ($('#newError').textContent = 'Every line needs a shape.');
+    if (!line.size) return ($('#newError').textContent = `Size is required for "${line.shape}".`);
     if (!Number.isInteger(line.pcs) || line.pcs < 1) {
       return ($('#newError').textContent = `Piece count for "${line.shape}" must be a whole number of 1 or more.`);
     }
@@ -224,12 +233,12 @@ $('#newOrderForm').addEventListener('submit', (e) => {
     orderNo: nextOrderNo(),
     customer: String(form.get('customer') ?? '').trim().slice(0, 120),
     color: color.slice(0, 60),
-    size: size.slice(0, 40),
+    size: lines[0].size.slice(0, 40),
     notes: String(form.get('notes') ?? '').trim().slice(0, 1000),
     stage: 1,
     createdAt: now,
     updatedAt: now,
-    lines,
+    lines: lines.map((l) => ({ ...l, size: l.size.slice(0, 40) })),
     events: [{ stage: 1, at: now }],
   });
   saveOrders(orders);

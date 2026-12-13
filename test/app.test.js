@@ -84,25 +84,60 @@ test('only the owner can manage staff', async () => {
   assert.equal(anon.status, 401);
 });
 
-test('order requires color, size and at least one shape line', async () => {
+test('order requires color and at least one shape line with a size', async () => {
   const noColor = await call('POST', '/api/orders', {
     cookie: ownerCookie,
-    body: { size: '8x6', lines: [{ shape: 'Oval', pcs: 3 }] },
+    body: { lines: [{ shape: 'Oval', size: '8x6', pcs: 3 }] },
   });
   assert.equal(noColor.status, 400);
   assert.match(noColor.data.error, /color/i);
 
   const noLines = await call('POST', '/api/orders', {
     cookie: ownerCookie,
-    body: { color: 'Red', size: '8x6', lines: [] },
+    body: { color: 'Red', lines: [] },
   });
   assert.equal(noLines.status, 400);
 
+  const noSize = await call('POST', '/api/orders', {
+    cookie: ownerCookie,
+    body: { color: 'Red', lines: [{ shape: 'Oval', pcs: 3 }] },
+  });
+  assert.equal(noSize.status, 400);
+  assert.match(noSize.data.error, /size is required for "Oval"/i);
+
   const badPcs = await call('POST', '/api/orders', {
     cookie: ownerCookie,
-    body: { color: 'Red', size: '8x6', lines: [{ shape: 'Oval', pcs: 0 }] },
+    body: { color: 'Red', lines: [{ shape: 'Oval', size: '8x6', pcs: 0 }] },
   });
   assert.equal(badPcs.status, 400);
+});
+
+test('one order can hold several sizes, each with its own shape and pcs', async () => {
+  const created = await call('POST', '/api/orders', {
+    cookie: staffCookie,
+    body: {
+      color: 'Blue',
+      customer: 'Multi',
+      lines: [
+        { shape: 'Oval', size: '8x6 mm', pcs: 12 },
+        { shape: 'Round', size: '6x6 mm', pcs: 8 },
+        { shape: 'Pear', size: '10x7 mm', pcs: 5 },
+      ],
+    },
+  });
+  assert.equal(created.status, 201);
+  const order = created.data.order;
+  assert.deepEqual(order.lines, [
+    { shape: 'Oval', size: '8x6 mm', pcs: 12 },
+    { shape: 'Round', size: '6x6 mm', pcs: 8 },
+    { shape: 'Pear', size: '10x7 mm', pcs: 5 },
+  ]);
+  assert.deepEqual(order.sizes, ['8x6 mm', '6x6 mm', '10x7 mm']);
+  assert.equal(order.totalPcs, 25);
+
+  // Searching a size finds that order.
+  const bySize = await call('GET', '/api/orders?q=10x7', { cookie: ownerCookie });
+  assert.ok(bySize.data.orders.some((o) => o.id === order.id));
 });
 
 test('stages tick one at a time, in order, up to stone ready', async () => {
@@ -110,9 +145,11 @@ test('stages tick one at a time, in order, up to stone ready', async () => {
     cookie: staffCookie,
     body: {
       color: 'Blue',
-      size: '8x6 mm',
       customer: 'Ravi',
-      lines: [{ shape: 'Oval', pcs: 12 }, { shape: 'Round', pcs: 8 }],
+      lines: [
+        { shape: 'Oval', size: '8x6 mm', pcs: 12 },
+        { shape: 'Round', size: '8x6 mm', pcs: 8 },
+      ],
     },
   });
   assert.equal(created.status, 201);
@@ -120,7 +157,10 @@ test('stages tick one at a time, in order, up to stone ready', async () => {
   assert.equal(order.stage, 1);
   assert.match(order.orderNo, /^ORD-\d{4}$/);
   assert.equal(order.totalPcs, 20);
-  assert.deepEqual(order.lines, [{ shape: 'Oval', pcs: 12 }, { shape: 'Round', pcs: 8 }]);
+  assert.deepEqual(order.lines, [
+    { shape: 'Oval', size: '8x6 mm', pcs: 12 },
+    { shape: 'Round', size: '8x6 mm', pcs: 8 },
+  ]);
 
   for (let expected = 2; expected <= 5; expected++) {
     const ticked = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
@@ -147,12 +187,12 @@ test('stages tick one at a time, in order, up to stone ready', async () => {
 test('search and stage filter', async () => {
   const created = await call('POST', '/api/orders', {
     cookie: ownerCookie,
-    body: { color: 'Green', size: '10x8 mm', lines: [{ shape: 'Pear', pcs: 4 }] },
+    body: { color: 'Green', lines: [{ shape: 'Pear', size: '10x8 mm', pcs: 4 }] },
   });
   assert.equal(created.status, 201);
 
   const byShape = await call('GET', '/api/orders?q=pear', { cookie: ownerCookie });
-  assert.deepEqual(byShape.data.orders.map((o) => o.id), [created.data.order.id]);
+  assert.ok(byShape.data.orders.some((o) => o.id === created.data.order.id));
 
   const byColor = await call('GET', '/api/orders?q=green', { cookie: ownerCookie });
   assert.deepEqual(byColor.data.orders.map((o) => o.id), [created.data.order.id]);

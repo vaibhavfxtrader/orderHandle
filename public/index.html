@@ -63,12 +63,12 @@
       <form id="newOrderForm">
         <div class="grid-3">
           <label>Stone color * <input name="color" required maxlength="60" placeholder="e.g. Blue" /></label>
-          <label>Size * <input name="size" required maxlength="40" placeholder="e.g. 8x6 mm" /></label>
           <label>Customer <input name="customer" maxlength="120" /></label>
         </div>
 
         <fieldset class="lines">
-          <legend>Shapes and pieces</legend>
+          <legend>Shapes, sizes and pieces</legend>
+          <div class="lineHead"><span>Shape</span><span>Size</span><span>Pcs</span><span></span></div>
           <div id="lineRows"></div>
           <button type="button" id="addLineBtn" class="ghost">+ Add shape</button>
         </fieldset>
@@ -105,6 +105,7 @@
   <template id="lineRowTpl">
     <div class="lineRow">
       <input class="shape" placeholder="Shape (e.g. Oval)" required maxlength="40" />
+      <input class="size" placeholder="Size (e.g. 8x6 mm)" required maxlength="40" />
       <input class="pcs" type="number" min="1" step="1" placeholder="Pcs" required />
       <button type="button" class="link removeLine">Remove</button>
     </div>

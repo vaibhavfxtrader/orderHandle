@@ -1,5 +1,5 @@
 // Headless check of the GitHub Pages build: loads docs/app.js in a minimal
-// fake DOM, then drives the order flow the way the page does.
+// fake DOM, then drives the multi-size order flow the way the page does.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -10,9 +10,8 @@ const src = fs.readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
 const used = [...src.matchAll(/\$\('#([\w-]+)'\)/g)].map((m) => m[1]);
 const missing = [...new Set(used)].filter((id) => !html.includes(`id="${id}"`));
 assert.deepEqual(missing, [], `ids used by app.js but absent from index.html: ${missing}`);
-console.log(`html ids: ${new Set(used).size} referenced, all present`);
 
-// 2. Minimal DOM good enough for the module to run.
+// 2. Minimal DOM good enough for the module to run and for a form submission.
 function makeEl(tag = 'div') {
   const node = {
     tagName: tag,
@@ -23,13 +22,14 @@ function makeEl(tag = 'div') {
     title: '',
     className: '',
     files: [],
+    handlers: {},
     classList: { add() {}, remove() {} },
     style: {},
     append(...kids) { node.children.push(...kids); },
     appendChild(kid) { node.children.push(kid); return kid; },
     replaceChildren(...kids) { node.children = kids; },
     cloneNode() { return makeEl(tag); },
-    addEventListener() {},
+    addEventListener(type, fn) { node.handlers[type] = fn; },
     querySelector() { return makeEl(); },
     remove() {},
     click() {},
@@ -42,20 +42,108 @@ function makeEl(tag = 'div') {
 const elements = new Map();
 globalThis.document = {
   querySelector(sel) {
-    if (!elements.has(sel)) elements.set(sel, makeEl());
+    if (!elements.has(sel)) {
+      const node = makeEl();
+      // <template> nodes expose .content.firstElementChild in the browser.
+      if (sel === '#orderCardTpl' || sel === '#lineRowTpl') {
+        node.content = { firstElementChild: makeEl() };
+      }
+      elements.set(sel, node);
+    }
     return elements.get(sel);
   },
   querySelectorAll() { return []; },
   createElement: makeEl,
 };
+
+const store = new Map();
 globalThis.localStorage = {
-  store: new Map(),
-  getItem(k) { return this.store.has(k) ? this.store.get(k) : null; },
-  setItem(k, v) { this.store.set(k, v); },
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, v),
 };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};
 
-// Run the page script; it calls renderOrders() on load.
 await import(new URL('../docs/app.js', import.meta.url));
-console.log('app.js loaded and rendered');
+console.log('app.js loaded; html ids all present');
+
+// Rebuild app.js fresh per scenario so each starts with empty storage.
+async function withFreshPage() {
+  store.clear();
+  for (const key of [...elements.keys()]) elements.delete(key);
+  await import(`${new URL('../docs/app.js', import.meta.url)}?reset=${Math.random()}`);
+  return {
+    form: document.querySelector('#newOrderForm'),
+    error: document.querySelector('#newError'),
+    lineRows: document.querySelector('#lineRows'),
+    storageKey: 'gemstone-orders-v1',
+  };
+}
+
+function row(shape, size, pcs) {
+  const r = makeEl('div');
+  for (const [cls, value] of [['shape', shape], ['size', size], ['pcs', pcs]]) {
+    const input = makeEl('input');
+    input.value = value;
+    r.querySelector = ((orig) => (sel) => (sel === `.${cls}` ? input : orig(sel)))(r.querySelector.bind(r));
+  }
+  return r;
+}
+
+async function submit(page, { color, customer, rows }) {
+  page.lineRows.replaceChildren(...rows);
+  const form = makeEl('form');
+  const fields = new Map([['color', color], ['customer', customer ?? ''], ['notes', '']]);
+  globalThis.FormData = class {
+    get(name) { return fields.get(name) ?? null; }
+  };
+  const handler = document.querySelector('#newOrderForm').handlers.submit;
+  await handler({ preventDefault() {}, target: form });
+  return JSON.parse(store.get(page.storageKey) ?? '[]');
+}
+
+// 3. One order, several shapes at different sizes.
+{
+  const page = await withFreshPage();
+  const saved = await submit(page, {
+    color: 'Blue',
+    customer: 'Ravi',
+    rows: [row('Oval', '8x6 mm', 12), row('Round', '6x6 mm', 8), row('Pear', '10x7 mm', 5)],
+  });
+  assert.equal(page.error.textContent, '', 'no validation error expected');
+  assert.equal(saved.length, 1, 'one order holds all three lines');
+  const order = saved[0];
+  assert.equal(order.lines.length, 3);
+  assert.deepEqual(order.lines.map((l) => [l.shape, l.size, l.pcs]), [
+    ['Oval', '8x6 mm', 12],
+    ['Round', '6x6 mm', 8],
+    ['Pear', '10x7 mm', 5],
+  ]);
+  assert.equal(order.lines.reduce((s, l) => s + l.pcs, 0), 25);
+  assert.equal(order.stage, 1);
+  console.log('multi-size order: 3 shapes, 3 sizes, 25 pcs in one order');
+}
+
+// 4. A line without a size is rejected, not silently stored.
+{
+  const page = await withFreshPage();
+  const saved = await submit(page, { color: 'Red', rows: [row('Oval', '', 10)] });
+  assert.match(page.error.textContent, /Size is required for "Oval"/);
+  assert.equal(saved.length, 0);
+  console.log('missing size on a line is rejected');
+}
+
+// 5. Two different customers' orders stay separate, each with its own sizes.
+{
+  const page = await withFreshPage();
+  await submit(page, { color: 'Green', customer: 'Amit', rows: [row('Square', '5x5 mm', 4)] });
+  const saved = await submit(page, { color: 'White', customer: 'Sara', rows: [row('Marquise', '9x4 mm', 6)] });
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].orderNo, 'ORD-0001');
+  assert.equal(saved[1].orderNo, 'ORD-0002');
+  assert.equal(saved[1].lines[0].size, '9x4 mm');
+  assert.equal(saved[0].lines[0].size, '5x5 mm');
+  console.log('two orders keep their own sizes and numbers');
+}
+
+console.log('pages build checks passed');

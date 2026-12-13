@@ -120,10 +120,10 @@ function renderOrder(order) {
   if (complete) badge.classList.add('done');
 
   card.querySelector('.meta').textContent =
-    `${order.color} · ${order.size} · ${order.totalPcs} pcs · by ${order.createdBy} on ${fmtDate(order.createdAt)}`;
+    `${order.color} · ${order.sizes.join(', ')} · ${order.totalPcs} pcs · by ${order.createdBy} on ${fmtDate(order.createdAt)}`;
 
   const shapeList = card.querySelector('.shapeList');
-  for (const line of order.lines) shapeList.append(el('li', null, `${line.shape} — ${line.pcs} pcs`));
+  for (const line of order.lines) shapeList.append(el('li', null, `${line.shape} · ${line.size} — ${line.pcs} pcs`));
 
   if (order.notes) {
     const notes = card.querySelector('.notes');
@@ -197,9 +197,10 @@ function renderOrder(order) {
 
 // ---------- new order ----------
 
-function addLineRow(shape = '', pcs = '') {
+function addLineRow(shape = '', size = '', pcs = '') {
   const row = $('#lineRowTpl').content.firstElementChild.cloneNode(true);
   row.querySelector('.shape').value = shape;
+  row.querySelector('.size').value = size;
   row.querySelector('.pcs').value = pcs;
   row.querySelector('.removeLine').addEventListener('click', () => {
     if ($('#lineRows').children.length > 1) row.remove();
@@ -212,7 +213,7 @@ $('#addLineBtn').addEventListener('click', () => addLineRow());
 $('#newOrderBtn').addEventListener('click', () => {
   $('#newOrderForm').reset();
   $('#lineRows').replaceChildren();
-  addLineRow('', '');
+  addLineRow('', '', '');
   $('#newError').textContent = '';
   show('#newView');
   $('#newOrderForm').querySelector('[name=color]').focus();
@@ -228,6 +229,7 @@ $('#newOrderForm').addEventListener('submit', async (e) => {
   const form = new FormData(e.target);
   const lines = [...$('#lineRows').children].map((row) => ({
     shape: row.querySelector('.shape').value.trim(),
+    size: row.querySelector('.size').value.trim(),
     pcs: Number(row.querySelector('.pcs').value),
   }));
   try {
@@ -235,7 +237,6 @@ $('#newOrderForm').addEventListener('submit', async (e) => {
       method: 'POST',
       body: {
         color: form.get('color'),
-        size: form.get('size'),
         customer: form.get('customer'),
         notes: form.get('notes'),
         lines,

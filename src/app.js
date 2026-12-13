@@ -71,19 +71,21 @@ function readJsonBody(req) {
 const usernameOf = (id) => db.users.find((u) => u.id === id)?.username ?? 'unknown';
 
 function toOrder(o) {
+  const lineSize = (l) => l.size ?? o.size ?? '';
   return {
     id: o.id,
     orderNo: o.order_no,
     customer: o.customer,
     color: o.color,
     size: o.size,
+    sizes: [...new Set(o.lines.map(lineSize).filter(Boolean))],
     notes: o.notes,
     stage: o.stage,
     totalPcs: o.lines.reduce((sum, l) => sum + l.pcs, 0),
     createdBy: usernameOf(o.created_by),
     createdAt: o.created_at,
     updatedAt: o.updated_at,
-    lines: o.lines.map((l) => ({ shape: l.shape, pcs: l.pcs })),
+    lines: o.lines.map((l) => ({ shape: l.shape, size: lineSize(l), pcs: l.pcs })),
     events: o.events.map((e) => ({ stage: e.stage, at: e.created_at, by: usernameOf(e.user_id) })),
   };
 }
@@ -95,9 +97,8 @@ function loadOrders({ q, stage } = {}) {
       if (stage === 'open' && o.stage >= STAGE_COUNT) return false;
       if (Number.isInteger(stage) && o.stage !== stage) return false;
       if (!needle) return true;
-      return [o.order_no, o.customer, o.color, o.size, ...o.lines.map((l) => l.shape)].some((field) =>
-        String(field).toLowerCase().includes(needle)
-      );
+      return [o.order_no, o.customer, o.color, o.size, ...o.lines.map((l) => `${l.shape} ${l.size ?? ''}`)]
+        .some((field) => String(field).toLowerCase().includes(needle));
     })
     .sort((a, b) => b.id - a.id)
     .map(toOrder);
@@ -110,24 +111,30 @@ function getOrder(id) {
 
 function readOrderInput(body) {
   const color = String(body?.color ?? '').trim();
-  const size = String(body?.size ?? '').trim();
+  const orderSize = String(body?.size ?? '').trim();
   const customer = String(body?.customer ?? '').trim().slice(0, 120);
   const notes = String(body?.notes ?? '').trim().slice(0, 1000);
   const rawLines = Array.isArray(body?.lines) ? body.lines : [];
   const lines = rawLines
-    .map((l) => ({ shape: String(l?.shape ?? '').trim().slice(0, 40), pcs: Number(l?.pcs) }))
-    .filter((l) => l.shape || l.pcs);
+    .map((l) => ({
+      shape: String(l?.shape ?? '').trim().slice(0, 40),
+      // Each line carries its own size, so one order can hold several sizes.
+      size: String(l?.size ?? orderSize).trim().slice(0, 40),
+      pcs: Number(l?.pcs),
+    }))
+    .filter((l) => l.shape || l.size || l.pcs);
 
   if (!color) throw new HttpError(400, 'Stone color is required.');
-  if (!size) throw new HttpError(400, 'Stone size is required.');
-  if (lines.length === 0) throw new HttpError(400, 'Add at least one shape with its piece count.');
+  if (lines.length === 0) throw new HttpError(400, 'Add at least one shape with its size and piece count.');
   for (const l of lines) {
     if (!l.shape) throw new HttpError(400, 'Every line needs a shape.');
+    if (!l.size) throw new HttpError(400, `Size is required for "${l.shape}".`);
     if (!Number.isInteger(l.pcs) || l.pcs < 1) {
       throw new HttpError(400, `Piece count for "${l.shape}" must be a whole number of 1 or more.`);
     }
   }
-  return { color: color.slice(0, 60), size: size.slice(0, 40), customer, notes, lines };
+  // `size` keeps the first line's size for older clients that expect one.
+  return { color: color.slice(0, 60), size: lines[0].size, customer, notes, lines };
 }
 
 // ---------- route handlers ----------
