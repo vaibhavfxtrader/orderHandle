@@ -165,7 +165,7 @@ test('urgent orders are flagged, sorted first and filterable', async () => {
   assert.ok(only.data.orders.every((o) => o.urgent === true));
 });
 
-test('stages tick one at a time, in order, up to stone ready', async () => {
+test('stages tick one at a time with a pcs count, up to ready', async () => {
   const created = await call('POST', '/api/orders', {
     cookie: staffCookie,
     body: {
@@ -187,15 +187,30 @@ test('stages tick one at a time, in order, up to stone ready', async () => {
     { shape: 'Round', size: '8x6 mm', pcs: 8 },
   ]);
 
+  // A tick must say how many pcs came out.
+  const noPcs = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
+  assert.equal(noPcs.status, 400);
+  assert.match(noPcs.data.error, /pcs/i);
+  const badPcs = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie, body: { pcs: -1 } });
+  assert.equal(badPcs.status, 400);
+
+  // Pieces fall off along the way: 20 cut, 18 MM, 18 israil, 17 gridle, 17 ready.
+  const counts = [20, 18, 18, 17, 17];
   for (let expected = 2; expected <= 6; expected++) {
-    const ticked = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
+    const pcs = counts[expected - 2];
+    const ticked = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie, body: { pcs } });
     assert.equal(ticked.status, 200);
     assert.equal(ticked.data.order.stage, expected);
     assert.deepEqual(
       ticked.data.order.events.map((e) => e.stage),
       Array.from({ length: expected }, (_, i) => i + 1)
     );
+    assert.equal(ticked.data.order.events.at(-1).pcs, pcs, `stage ${expected} stores its pcs`);
   }
+
+  const finished = await call('GET', '/api/orders', { cookie: ownerCookie });
+  const finalEvents = finished.data.orders.find((o) => o.id === order.id).events;
+  assert.deepEqual(finalEvents.map((e) => e.pcs), [null, 20, 18, 18, 17, 17]);
 
   const overflow = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
   assert.equal(overflow.status, 400);

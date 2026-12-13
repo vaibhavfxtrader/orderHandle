@@ -1,13 +1,48 @@
 const STAGES = [
   { key: 'written', label: 'Order written' },
-  { key: 'raw', label: 'Raw cutting' },
-  { key: 'mm', label: 'MM done' },
-  { key: 'machine', label: 'On machine' },
-  { key: 'girdle', label: 'Gone for girdle' },
-  { key: 'ready', label: 'Stone ready' },
+  { key: 'cutting', label: 'Cutting' },
+  { key: 'mm', label: 'MM' },
+  { key: 'israil', label: 'Israil' },
+  { key: 'girdle', label: 'Gridle' },
+  { key: 'ready', label: 'Ready' },
 ];
 
 const state = { user: null, orders: [] };
+
+// Resolves with the piece count for the stage, or null if cancelled.
+let pcsResolve = null;
+function askPcs(stageLabel, order) {
+  const previous = [...order.events].reverse().find((ev) => Number.isInteger(ev.pcs));
+  const suggestion = previous ? previous.pcs : order.totalPcs;
+  $('#pcsTitle').textContent = `Moving to ${stageLabel}`;
+  $('#pcsHint').textContent = `How many pcs came out at ${stageLabel}?`;
+  $('#pcsInput').value = suggestion;
+  $('#pcsError').textContent = '';
+  $('#pcsDialog').hidden = false;
+  $('#pcsInput').focus();
+  $('#pcsInput').select?.();
+  return new Promise((resolve) => {
+    pcsResolve = resolve;
+  });
+}
+
+function closePcsDialog(result) {
+  if (!pcsResolve) return;
+  const done = pcsResolve;
+  pcsResolve = null;
+  $('#pcsDialog').hidden = true;
+  done(result);
+}
+
+function confirmPcs() {
+  const value = $('#pcsInput').value.trim();
+  const pcs = Number(value);
+  if (value === '' || !Number.isInteger(pcs) || pcs < 0) {
+    $('#pcsError').textContent = 'Enter a whole number of pcs (0 or more).';
+    return;
+  }
+  closePcsDialog(pcs);
+}
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -120,7 +155,7 @@ function renderOrder(order) {
     card.querySelector('.urgentFlag').hidden = false;
   }
   const badge = card.querySelector('.badge');
-  badge.textContent = complete ? 'Stone ready' : `Stage ${order.stage} of ${STAGES.length}`;
+  badge.textContent = complete ? 'Ready' : `Stage ${order.stage} of ${STAGES.length}`;
   if (complete) badge.classList.add('done');
 
   card.querySelector('.meta').textContent =
@@ -153,6 +188,7 @@ function renderOrder(order) {
     if (step <= order.stage) {
       const ev = eventsByStage.get(step);
       li.title = ev ? `✓ ${fmtDate(ev.at)} by ${ev.by}` : '✓';
+      if (ev && Number.isInteger(ev.pcs)) li.append(el('span', 'tickPcs', `${ev.pcs} pcs`));
     }
   });
 
@@ -161,15 +197,18 @@ function renderOrder(order) {
     ? `All ${STAGES.length} stages complete${last ? ` · ${fmtDate(last.at)} by ${last.by}` : ''}`
     : order.stage > 1 && last
       ? `Last tick: ${STAGES[order.stage - 1].label} — ${fmtDate(last.at)} by ${last.by}`
-      : 'Waiting for MM done';
+      : 'Waiting for Cutting';
 
   const actions = card.querySelector('.orderActions');
   if (!complete) {
     const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
     advance.addEventListener('click', async () => {
+      const nextStage = STAGES[order.stage];
+      const pcs = await askPcs(nextStage.label, order);
+      if (pcs === null) return; // cancelled
       advance.disabled = true;
       try {
-        await api(`/api/orders/${order.id}/advance`, { method: 'POST' });
+        await api(`/api/orders/${order.id}/advance`, { method: 'POST', body: { pcs } });
         await loadOrders();
       } catch (err) {
         advance.disabled = false;
@@ -332,6 +371,26 @@ $('#addStaffForm').addEventListener('submit', async (e) => {
   } catch (err) {
     $('#staffError').textContent = err.message;
   }
+});
+
+// ---- piece-count dialog wiring ----
+$('.pcsConfirm').addEventListener('click', confirmPcs);
+$('.pcsCancel').addEventListener('click', () => closePcsDialog(null));
+document.querySelectorAll('.pcsStep').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const input = $('#pcsInput');
+    const next = Math.max(0, (Number(input.value) || 0) + Number(btn.dataset.step));
+    input.value = next;
+  })
+);
+$('#pcsInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    confirmPcs();
+  }
+});
+$('#pcsDialog').addEventListener('click', (e) => {
+  if (e.target.id === 'pcsDialog') closePcsDialog(null);
 });
 
 boot().catch((err) => {

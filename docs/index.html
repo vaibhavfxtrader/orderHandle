@@ -34,11 +34,11 @@
           <option value="open">In progress</option>
           <option value="urgent">Urgent only</option>
           <option value="1">1 · Order written</option>
-          <option value="2">2 · Raw cutting</option>
-          <option value="3">3 · MM done</option>
-          <option value="4">4 · On machine</option>
-          <option value="5">5 · Gone for girdle</option>
-          <option value="6">6 · Stone ready</option>
+          <option value="2">2 · Cutting</option>
+          <option value="3">3 · MM</option>
+          <option value="4">4 · Israil</option>
+          <option value="5">5 · Gridle</option>
+          <option value="6">6 · Ready</option>
         </select>
       </div>
 
@@ -105,6 +105,22 @@
       <button type="button" class="sheet-action" data-sheet="export">⤓ Export orders</button>
       <button type="button" class="sheet-action" data-sheet="import">⤒ Import a backup</button>
       <button type="button" class="ghost sheet-close" data-sheet="close">Close</button>
+    </div>
+  </div>
+
+  <!-- Asks for the piece count whenever a stage is ticked. -->
+  <div class="pcsDialog" id="pcsDialog" hidden>
+    <div class="pcsPanel" role="dialog" aria-modal="true" aria-labelledby="pcsTitle">
+      <h2 id="pcsTitle">Moving to Cutting</h2>
+      <p class="muted" id="pcsHint">How many pcs came out?</p>
+      <div class="pcsRow">
+        <button type="button" class="ghost pcsStep" data-step="-1" aria-label="Fewer">−</button>
+        <input id="pcsInput" type="number" min="0" step="1" inputmode="numeric" />
+        <button type="button" class="ghost pcsStep" data-step="1" aria-label="More">+</button>
+      </div>
+      <p class="error" id="pcsError" role="alert"></p>
+      <button type="button" class="primary pcsConfirm">✓ Confirm</button>
+      <button type="button" class="ghost pcsCancel">Cancel</button>
     </div>
   </div>
 

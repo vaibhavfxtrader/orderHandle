@@ -1,10 +1,10 @@
 const STAGES = [
   { key: 'written', label: 'Order written' },
-  { key: 'raw', label: 'Raw cutting' },
-  { key: 'mm', label: 'MM done' },
-  { key: 'machine', label: 'On machine' },
-  { key: 'girdle', label: 'Gone for girdle' },
-  { key: 'ready', label: 'Stone ready' },
+  { key: 'cutting', label: 'Cutting' },
+  { key: 'mm', label: 'MM' },
+  { key: 'israil', label: 'Israil' },
+  { key: 'girdle', label: 'Gridle' },
+  { key: 'ready', label: 'Ready' },
 ];
 
 const STORAGE_KEY = 'gemstone-orders-v1';
@@ -49,6 +49,61 @@ function migrateStageLayout(list) {
 }
 
 let orders = migrateStageLayout(loadOrders());
+
+// Resolves with the piece count for the stage, or null if cancelled.
+// Defaults to the previous stage's count so only changes need typing.
+let pcsResolve = null;
+function askPcs(stageLabel, order) {
+  const previous = [...order.events].reverse().find((ev) => Number.isInteger(ev.pcs));
+  const suggestion = previous ? previous.pcs : totalPcs(order);
+  $('#pcsTitle').textContent = `Moving to ${stageLabel}`;
+  $('#pcsHint').textContent = `How many pcs came out at ${stageLabel}?`;
+  $('#pcsInput').value = suggestion;
+  $('#pcsError').textContent = '';
+  $('#pcsDialog').hidden = false;
+  $('#pcsInput').focus();
+  $('#pcsInput').select?.();
+  return new Promise((resolve) => {
+    pcsResolve = resolve;
+  });
+}
+
+function closePcsDialog(result) {
+  if (!pcsResolve) return;
+  const done = pcsResolve;
+  pcsResolve = null;
+  $('#pcsDialog').hidden = true;
+  done(result);
+}
+
+function confirmPcs() {
+  const value = $('#pcsInput').value.trim();
+  const pcs = Number(value);
+  if (value === '' || !Number.isInteger(pcs) || pcs < 0) {
+    $('#pcsError').textContent = 'Enter a whole number of pcs (0 or more).';
+    return;
+  }
+  closePcsDialog(pcs);
+}
+
+$('.pcsConfirm').addEventListener('click', confirmPcs);
+$('.pcsCancel').addEventListener('click', () => closePcsDialog(null));
+document.querySelectorAll('.pcsStep').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const input = $('#pcsInput');
+    const next = Math.max(0, (Number(input.value) || 0) + Number(btn.dataset.step));
+    input.value = next;
+  })
+);
+$('#pcsInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    confirmPcs();
+  }
+});
+$('#pcsDialog').addEventListener('click', (e) => {
+  if (e.target.id === 'pcsDialog') closePcsDialog(null);
+});
 
 function saveOrders(orders) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
@@ -167,7 +222,7 @@ function renderOrder(order) {
     card.querySelector('.urgentFlag').hidden = false;
   }
   const badge = card.querySelector('.badge');
-  badge.textContent = complete ? 'Stone ready' : `Stage ${order.stage} of ${STAGES.length}`;
+  badge.textContent = complete ? 'Ready' : `Stage ${order.stage} of ${STAGES.length}`;
   if (complete) badge.classList.add('done');
 
   card.querySelector('.meta').textContent =
@@ -196,7 +251,11 @@ function renderOrder(order) {
     li.append(el('span', 'tick', step <= order.stage ? '✓' : String(step)), el('span', null, stage.label));
     track.append(li);
     const ev = eventsByStage.get(step);
-    if (ev) li.title = `✓ ${fmtDate(ev.at)}`;
+    if (ev) {
+      li.title = `✓ ${fmtDate(ev.at)}`;
+      // Pieces produced at that stage, shown under the label.
+      if (Number.isInteger(ev.pcs)) li.append(el('span', 'tickPcs', `${ev.pcs} pcs`));
+    }
   });
 
   const last = eventsByStage.get(order.stage);
@@ -204,15 +263,18 @@ function renderOrder(order) {
     ? `All ${STAGES.length} stages complete${last ? ` · ${fmtDate(last.at)}` : ''}`
     : order.stage > 1 && last
       ? `Last tick: ${STAGES[order.stage - 1].label} — ${fmtDate(last.at)}`
-      : 'Waiting for MM done';
+      : 'Waiting for Cutting';
 
   const actions = card.querySelector('.orderActions');
   if (!complete) {
     const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
-    advance.addEventListener('click', () => {
+    advance.addEventListener('click', async () => {
+      const nextStage = STAGES[order.stage];
+      const pcs = await askPcs(nextStage.label, order);
+      if (pcs === null) return; // cancelled
       order.stage += 1;
       order.updatedAt = new Date().toISOString();
-      order.events.push({ stage: order.stage, at: order.updatedAt });
+      order.events.push({ stage: order.stage, at: order.updatedAt, pcs });
       saveOrders(orders);
       renderOrders();
     });

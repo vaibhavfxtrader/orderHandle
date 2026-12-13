@@ -179,6 +179,55 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 .stageTrack li.next .tick { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px rgba(57, 184, 122, 0.15); }
 
 .stageMeta { font-size: 0.78rem; margin-top: 10px; min-height: 1em; }
+
+/* Pieces produced at a stage, shown under its tick label. */
+.stageTrack .tickPcs {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--accent);
+  font-weight: 600;
+  margin-top: 1px;
+}
+
+/* ---- piece-count dialog ---- */
+.pcsDialog {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.pcsDialog[hidden] { display: none; }
+.pcsPanel {
+  width: 100%;
+  max-width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+.pcsPanel h2 { margin: 0; font-size: 1.05rem; }
+.pcsPanel p { margin: 0; font-size: 0.9rem; }
+.pcsRow { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; }
+.pcsStep { font-size: 1.2rem; font-weight: 700; }
+.pcsRow input {
+  width: 100%;
+  padding: 12px;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 700;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+}
+.pcsConfirm { width: 100%; min-height: 48px; }
+.pcsCancel { width: 100%; }
+.pcsPanel .error { margin: 0; }
 .orderActions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
 
 .staffTable { width: 100%; border-collapse: collapse; margin-bottom: 22px; }

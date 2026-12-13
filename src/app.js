@@ -87,7 +87,12 @@ function toOrder(o) {
     createdAt: o.created_at,
     updatedAt: o.updated_at,
     lines: o.lines.map((l) => ({ shape: l.shape, size: lineSize(l), pcs: l.pcs })),
-    events: o.events.map((e) => ({ stage: e.stage, at: e.created_at, by: usernameOf(e.user_id) })),
+    events: o.events.map((e) => ({
+      stage: e.stage,
+      at: e.created_at,
+      by: usernameOf(e.user_id),
+      pcs: Number.isInteger(e.pcs) ? e.pcs : null,
+    })),
   };
 }
 
@@ -320,15 +325,20 @@ route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
 });
 
 // Tick the next stage: stages complete one at a time, in order.
-route('POST', '/api/orders/:id/advance', requireUser, ({ res, params, req }) => {
+route('POST', '/api/orders/:id/advance', requireUser, ({ res, params, req, body }) => {
   const id = Number(params.id);
   const order = db.orders.find((o) => o.id === id);
   if (!order) throw new HttpError(404, 'Order not found.');
   if (order.stage >= STAGE_COUNT) throw new HttpError(400, 'All stages are already complete.');
+  // Pieces that came out of this stage. Required: it is how waste is spotted.
+  const pcs = Number(body?.pcs);
+  if (!Number.isInteger(pcs) || pcs < 0) {
+    throw new HttpError(400, 'Enter how many pcs came out of this stage.');
+  }
   const now = nowIso();
   order.stage += 1;
   order.updated_at = now;
-  order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now });
+  order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now, pcs });
   save();
   sendJson(res, 200, { order: getOrder(id) });
 });
