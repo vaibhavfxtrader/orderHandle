@@ -1,0 +1,353 @@
+import { createServer } from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { db, save, nextId, nextOrderNo, nowIso } from './db.js';
+import { STAGE_COUNT } from './stages.js';
+import { HttpError } from './httpError.js';
+import {
+  hashPassword,
+  verifyPassword,
+  createSession,
+  destroySession,
+  attachUser,
+  requireUser,
+  requireOwner,
+  requireUploader,
+  publicUser,
+} from './auth.js';
+
+const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const MAX_BODY = 256 * 1024;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+function sendJson(res, status, data, headers = {}) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    ...headers,
+  });
+  res.end(body);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new HttpError(413, 'Request body too large.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new HttpError(400, 'Invalid JSON body.'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+// ---------- orders ----------
+
+const usernameOf = (id) => db.users.find((u) => u.id === id)?.username ?? 'unknown';
+
+function toOrder(o) {
+  return {
+    id: o.id,
+    orderNo: o.order_no,
+    customer: o.customer,
+    color: o.color,
+    size: o.size,
+    notes: o.notes,
+    stage: o.stage,
+    totalPcs: o.lines.reduce((sum, l) => sum + l.pcs, 0),
+    createdBy: usernameOf(o.created_by),
+    createdAt: o.created_at,
+    updatedAt: o.updated_at,
+    lines: o.lines.map((l) => ({ shape: l.shape, pcs: l.pcs })),
+    events: o.events.map((e) => ({ stage: e.stage, at: e.created_at, by: usernameOf(e.user_id) })),
+  };
+}
+
+function loadOrders({ q, stage } = {}) {
+  const needle = q ? q.toLowerCase() : '';
+  return db.orders
+    .filter((o) => {
+      if (stage === 'open' && o.stage >= STAGE_COUNT) return false;
+      if (Number.isInteger(stage) && o.stage !== stage) return false;
+      if (!needle) return true;
+      return [o.order_no, o.customer, o.color, o.size, ...o.lines.map((l) => l.shape)].some((field) =>
+        String(field).toLowerCase().includes(needle)
+      );
+    })
+    .sort((a, b) => b.id - a.id)
+    .map(toOrder);
+}
+
+function getOrder(id) {
+  const order = db.orders.find((o) => o.id === id);
+  return order ? toOrder(order) : null;
+}
+
+function readOrderInput(body) {
+  const color = String(body?.color ?? '').trim();
+  const size = String(body?.size ?? '').trim();
+  const customer = String(body?.customer ?? '').trim().slice(0, 120);
+  const notes = String(body?.notes ?? '').trim().slice(0, 1000);
+  const rawLines = Array.isArray(body?.lines) ? body.lines : [];
+  const lines = rawLines
+    .map((l) => ({ shape: String(l?.shape ?? '').trim().slice(0, 40), pcs: Number(l?.pcs) }))
+    .filter((l) => l.shape || l.pcs);
+
+  if (!color) throw new HttpError(400, 'Stone color is required.');
+  if (!size) throw new HttpError(400, 'Stone size is required.');
+  if (lines.length === 0) throw new HttpError(400, 'Add at least one shape with its piece count.');
+  for (const l of lines) {
+    if (!l.shape) throw new HttpError(400, 'Every line needs a shape.');
+    if (!Number.isInteger(l.pcs) || l.pcs < 1) {
+      throw new HttpError(400, `Piece count for "${l.shape}" must be a whole number of 1 or more.`);
+    }
+  }
+  return { color: color.slice(0, 60), size: size.slice(0, 40), customer, notes, lines };
+}
+
+// ---------- route handlers ----------
+
+const routes = [];
+function route(method, pattern, ...handlers) {
+  const keys = [];
+  const source = pattern
+    .split('/')
+    .map((seg) => {
+      if (!seg.startsWith(':')) return seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      keys.push(seg.slice(1));
+      return '([^/]+)';
+    })
+    .join('/');
+  routes.push({ method, regex: new RegExp(`^${source}$`), keys, handlers });
+}
+
+async function handleRequest(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  attachUser(req);
+
+  if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
+    return serveStatic(url.pathname, res);
+  }
+
+  for (const r of routes) {
+    if (r.method !== req.method) continue;
+    const match = r.regex.exec(url.pathname);
+    if (!match) continue;
+    const params = Object.fromEntries(r.keys.map((key, i) => [key, decodeURIComponent(match[i + 1])]));
+    const ctx = { req, res, url, params, body: req.method === 'GET' ? {} : await readJsonBody(req) };
+    for (const handler of r.handlers) await handler(ctx);
+    return;
+  }
+  sendJson(res, 404, { error: 'Not found.' });
+}
+
+function serveStatic(pathname, res) {
+  const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
+  const filePath = path.join(publicDir, rel);
+  // Refuse anything that escapes public/ (e.g. /../data.db).
+  if (!filePath.startsWith(publicDir + path.sep)) return sendJson(res, 404, { error: 'Not found.' });
+  fs.readFile(filePath, (err, data) => {
+    if (err) return sendJson(res, 404, { error: 'Not found.' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] ?? 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(data);
+  });
+}
+
+// auth
+route('POST', '/api/login', ({ req, res, body }) => {
+  const username = String(body?.username ?? '').trim();
+  const password = String(body?.password ?? '');
+  const user = db.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    return sendJson(res, 401, { error: 'Wrong username or password.' });
+  }
+  const { token, maxAgeSeconds } = createSession(user.id);
+  sendJson(res, 200, { user: publicUser(user) }, {
+    'Set-Cookie': `session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`,
+  });
+});
+
+route('POST', '/api/logout', ({ req, res }) => {
+  destroySession(req.cookies?.session);
+  sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' });
+});
+
+route('GET', '/api/me', ({ req, res }) => {
+  sendJson(res, 200, { user: req.user ? publicUser(req.user) : null, stageCount: STAGE_COUNT });
+});
+
+// staff (owner only)
+route('GET', '/api/users', requireOwner, ({ res }) => {
+  const rows = [...db.users].sort(
+    (a, b) => (a.role === b.role ? a.username.localeCompare(b.username) : a.role === 'owner' ? -1 : 1)
+  );
+  sendJson(res, 200, { users: rows.map(publicUser) });
+});
+
+route('POST', '/api/users', requireOwner, ({ res, body }) => {
+  const username = String(body?.username ?? '').trim();
+  const password = String(body?.password ?? '');
+  if (username.length < 2) throw new HttpError(400, 'Username must be at least 2 characters.');
+  if (password.length < 6) throw new HttpError(400, 'Password must be at least 6 characters.');
+  if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+    throw new HttpError(409, 'That username is taken.');
+  }
+  db.users.push({
+    id: nextId('users'),
+    username,
+    password_hash: hashPassword(password),
+    role: 'staff',
+    can_upload: !!body?.canUpload,
+    created_at: nowIso(),
+  });
+  save();
+  sendJson(res, 201, { ok: true });
+});
+
+// Grant or revoke a staff member's upload permission.
+route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
+  const id = Number(params.id);
+  const target = db.users.find((u) => u.id === id);
+  if (!target) throw new HttpError(404, 'User not found.');
+  if (target.role === 'owner') throw new HttpError(400, 'The owner always has upload permission.');
+  if (body?.canUpload === undefined) throw new HttpError(400, 'Nothing to update.');
+  target.can_upload = !!body.canUpload;
+  save();
+  sendJson(res, 200, { user: publicUser(target) });
+});
+
+route('DELETE', '/api/users/:id', requireOwner, ({ res, params }) => {
+  const id = Number(params.id);
+  const target = db.users.find((u) => u.id === id);
+  if (!target) throw new HttpError(404, 'User not found.');
+  if (target.role === 'owner') throw new HttpError(400, 'The owner cannot be removed.');
+  // Removing a staff member must not drop the history of what they did.
+  const hasWork = db.orders.some(
+    (o) => o.created_by === id || o.events.some((e) => e.user_id === id)
+  );
+  if (hasWork) {
+    target.can_upload = false;
+    target.removed = true;
+    save();
+    return sendJson(res, 200, { ok: true, archived: true });
+  }
+  db.users = db.users.filter((u) => u.id !== id);
+  db.sessions = db.sessions.filter((s) => s.user_id !== id);
+  save();
+  sendJson(res, 200, { ok: true });
+});
+
+// orders
+route('GET', '/api/orders', requireUser, ({ res, url }) => {
+  const q = (url.searchParams.get('q') ?? '').trim();
+  let stage;
+  const rawStage = url.searchParams.get('stage');
+  if (rawStage === 'open') stage = 'open';
+  else if (rawStage !== null && rawStage !== '') {
+    const n = Number(rawStage);
+    if (Number.isInteger(n) && n >= 0 && n <= STAGE_COUNT) stage = n;
+  }
+  sendJson(res, 200, { orders: loadOrders({ q, stage }) });
+});
+
+route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
+  const value = readOrderInput(body);
+  const id = nextId('orders');
+  const now = nowIso();
+  db.orders.push({
+    id,
+    order_no: nextOrderNo(),
+    customer: value.customer,
+    color: value.color,
+    size: value.size,
+    notes: value.notes,
+    stage: 1,
+    created_by: req.user.id,
+    created_at: now,
+    updated_at: now,
+    lines: value.lines,
+    events: [{ stage: 1, user_id: req.user.id, created_at: now }],
+  });
+  save();
+  sendJson(res, 201, { order: getOrder(id) });
+});
+
+// Tick the next stage: stages complete one at a time, in order.
+route('POST', '/api/orders/:id/advance', requireUser, ({ res, params, req }) => {
+  const id = Number(params.id);
+  const order = db.orders.find((o) => o.id === id);
+  if (!order) throw new HttpError(404, 'Order not found.');
+  if (order.stage >= STAGE_COUNT) throw new HttpError(400, 'All stages are already complete.');
+  const now = nowIso();
+  order.stage += 1;
+  order.updated_at = now;
+  order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now });
+  save();
+  sendJson(res, 200, { order: getOrder(id) });
+});
+
+// Untick the last completed stage (a correction; owner only).
+route('POST', '/api/orders/:id/revert', requireOwner, ({ res, params }) => {
+  const id = Number(params.id);
+  const order = db.orders.find((o) => o.id === id);
+  if (!order) throw new HttpError(404, 'Order not found.');
+  if (order.stage <= 1) throw new HttpError(400, 'The first stage cannot be unticked; the order exists.');
+  const removed = order.stage;
+  order.stage -= 1;
+  order.updated_at = nowIso();
+  const lastIndex = order.events.map((e) => e.stage).lastIndexOf(removed);
+  if (lastIndex >= 0) order.events.splice(lastIndex, 1);
+  save();
+  sendJson(res, 200, { order: getOrder(id) });
+});
+
+route('DELETE', '/api/orders/:id', requireOwner, ({ res, params }) => {
+  const id = Number(params.id);
+  const before = db.orders.length;
+  db.orders = db.orders.filter((o) => o.id !== id);
+  if (db.orders.length === before) throw new HttpError(404, 'Order not found.');
+  save();
+  sendJson(res, 200, { ok: true });
+});
+
+// ---------- server ----------
+
+export function createApp() {
+  return createServer(async (req, res) => {
+    try {
+      await handleRequest(req, res);
+    } catch (err) {
+      if (err instanceof HttpError) return sendJson(res, err.status, { error: err.message });
+      console.error(err);
+      if (!res.headersSent) sendJson(res, 500, { error: 'Something went wrong on the server.' });
+    }
+  });
+}

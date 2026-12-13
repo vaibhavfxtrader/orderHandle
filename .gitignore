@@ -1,0 +1,12 @@
+# Local database: contains real orders and password hashes
+data.json
+data.json.tmp
+
+node_modules/
+npm-debug.log*
+.env
+*.log
+
+.DS_Store
+Thumbs.db
+.vscode/

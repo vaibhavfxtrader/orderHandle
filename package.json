@@ -1,0 +1,15 @@
+{
+  "name": "orderhandle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gemstone order tracking with approval-based stage progress",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed.js",
+    "test": "node --test"
+  }
+}

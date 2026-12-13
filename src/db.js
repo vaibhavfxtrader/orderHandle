@@ -1,0 +1,47 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+// A tiny JSON-file store. A shop's dataset is small (hundreds of orders), so the
+// whole document is rewritten atomically on each change. Node 18 has no built-in
+// SQLite, and this keeps the app free of npm dependencies.
+// Set DATA_DIR to put the file on a mounted disk (e.g. a Render disk).
+export const dbPath =
+  process.env.DB_PATH ??
+  path.join(process.env.DATA_DIR ?? process.cwd(), 'data.json');
+
+const emptyDb = { users: [], sessions: [], orders: [], nextIds: { users: 1, orders: 1 } };
+
+function load() {
+  try {
+    const raw = fs.readFileSync(dbPath, 'utf8');
+    return { ...structuredClone(emptyDb), ...JSON.parse(raw) };
+  } catch (err) {
+    if (err.code === 'ENOENT') return structuredClone(emptyDb);
+    throw new Error(`Could not read ${dbPath}: ${err.message}`);
+  }
+}
+
+// Read once at startup. Run `npm run seed` before `npm start` on first use.
+export const db = load();
+
+export function save() {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const tmp = `${dbPath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, dbPath);
+}
+
+export function nextId(collection) {
+  const id = db.nextIds[collection] ?? 1;
+  db.nextIds[collection] = id + 1;
+  return id;
+}
+
+export function nextOrderNo() {
+  const n = (db.nextIds.orders ?? 1) - 1;
+  return `ORD-${String(Math.max(n, 1)).padStart(4, '0')}`;
+}
+
+export function nowIso() {
+  return new Date().toISOString();
+}

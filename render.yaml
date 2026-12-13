@@ -1,0 +1,26 @@
+{
+  "$schema": "https://render.com/schema/render.yaml.json",
+  "services": [
+    {
+      "type": "web",
+      "name": "gemstone-orders",
+      "runtime": "node",
+      "plan": "free",
+      "buildCommand": "npm install --omit=dev",
+      "startCommand": "npm start",
+      "healthCheckPath": "/api/me",
+      "envVars": [
+        { "key": "NODE_VERSION", "value": "20.11.1" },
+        { "key": "COOKIE_SECURE", "value": "1" },
+        { "key": "OWNER_USER", "value": "owner", "sync": false },
+        { "key": "OWNER_PASS", "generateValue": true, "sync": false }
+      ],
+      "disk": {
+        "name": "gemstone-data",
+        "mountPath": "/opt/render/project/src/data",
+        "sizeGB": 1
+      },
+      "preDeployCommand": "npm run seed"
+    }
+  ]
+}
