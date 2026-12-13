@@ -1,0 +1,272 @@
+const STAGES = [
+  { key: 'written', label: 'Order written' },
+  { key: 'mm', label: 'MM done' },
+  { key: 'machine', label: 'On machine' },
+  { key: 'girdle', label: 'Gone for girdle' },
+  { key: 'ready', label: 'Stone ready' },
+];
+
+const STORAGE_KEY = 'gemstone-orders-v1';
+
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+// ---------- storage ----------
+
+function loadOrders() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveOrders(orders) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+}
+
+let orders = loadOrders();
+
+function nextOrderNo() {
+  const highest = orders.reduce((max, o) => Math.max(max, Number(String(o.orderNo).replace(/\D/g, '')) || 0), 0);
+  return `ORD-${String(highest + 1).padStart(4, '0')}`;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString(undefined, {
+    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+const totalPcs = (order) => order.lines.reduce((sum, l) => sum + l.pcs, 0);
+
+// ---------- views ----------
+
+function show(view) {
+  $('#appView').hidden = view !== 'app';
+  $('#newView').hidden = view !== 'new';
+  if (view === 'app') renderOrders();
+}
+
+let searchTimer;
+$('#search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(renderOrders, 150);
+});
+$('#stageFilter').addEventListener('change', renderOrders);
+
+function visibleOrders() {
+  const needle = $('#search').value.trim().toLowerCase();
+  const stage = $('#stageFilter').value;
+  return orders
+    .filter((o) => {
+      if (stage === 'open' && o.stage >= STAGES.length) return false;
+      if (stage && stage !== 'open' && o.stage !== Number(stage)) return false;
+      if (!needle) return true;
+      return [o.orderNo, o.customer, o.color, o.size, ...o.lines.map((l) => l.shape)].some((field) =>
+        String(field ?? '').toLowerCase().includes(needle)
+      );
+    })
+    .sort((a, b) => b.id - a.id);
+}
+
+function renderOrders() {
+  const list = $('#orderList');
+  const shown = visibleOrders();
+  list.replaceChildren();
+  $('#emptyState').hidden = shown.length > 0;
+  $('#emptyState').textContent = orders.length === 0
+    ? 'No orders yet. Use “+ New order” to upload the first one.'
+    : 'No orders match.';
+  for (const order of shown) list.append(renderOrder(order));
+
+  const total = orders.reduce((sum, o) => sum + totalPcs(o), 0);
+  $('#storageNote').textContent =
+    `${orders.length} order${orders.length === 1 ? '' : 's'} · ${total} pcs · saved in this browser`;
+}
+
+function renderOrder(order) {
+  const card = $('#orderCardTpl').content.firstElementChild.cloneNode(true);
+  const complete = order.stage >= STAGES.length;
+
+  card.querySelector('.orderNo').textContent = order.orderNo;
+  card.querySelector('.customer').textContent = order.customer ? `· ${order.customer}` : '';
+  const badge = card.querySelector('.badge');
+  badge.textContent = complete ? 'Stone ready' : `Stage ${order.stage} of ${STAGES.length}`;
+  if (complete) badge.classList.add('done');
+
+  card.querySelector('.meta').textContent =
+    `${order.color} · ${order.size} · ${totalPcs(order)} pcs · written ${fmtDate(order.createdAt)}`;
+
+  const shapeList = card.querySelector('.shapeList');
+  for (const line of order.lines) shapeList.append(el('li', null, `${line.shape} — ${line.pcs} pcs`));
+
+  if (order.notes) {
+    const notes = card.querySelector('.notes');
+    notes.hidden = false;
+    notes.textContent = order.notes;
+  }
+
+  const track = card.querySelector('.stageTrack');
+  const eventsByStage = new Map(order.events.map((ev) => [ev.stage, ev]));
+  STAGES.forEach((stage, i) => {
+    const step = i + 1;
+    const li = el('li');
+    if (step <= order.stage) li.classList.add('done');
+    else if (step === order.stage + 1) li.classList.add('next');
+    li.append(el('span', 'tick', step <= order.stage ? '✓' : String(step)), el('span', null, stage.label));
+    track.append(li);
+    const ev = eventsByStage.get(step);
+    if (ev) li.title = `✓ ${fmtDate(ev.at)}`;
+  });
+
+  const last = eventsByStage.get(order.stage);
+  card.querySelector('.stageMeta').textContent = complete
+    ? `All ${STAGES.length} stages complete${last ? ` · ${fmtDate(last.at)}` : ''}`
+    : order.stage > 1 && last
+      ? `Last tick: ${STAGES[order.stage - 1].label} — ${fmtDate(last.at)}`
+      : 'Waiting for MM done';
+
+  const actions = card.querySelector('.orderActions');
+  if (!complete) {
+    const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
+    advance.addEventListener('click', () => {
+      order.stage += 1;
+      order.updatedAt = new Date().toISOString();
+      order.events.push({ stage: order.stage, at: order.updatedAt });
+      saveOrders(orders);
+      renderOrders();
+    });
+    const revert = el('button', 'ghost', 'Untick last');
+    revert.hidden = order.stage <= 1;
+    revert.addEventListener('click', () => {
+      if (!confirm(`Untick stage ${order.stage}: "${STAGES[order.stage - 1].label}"?`)) return;
+      const removed = order.stage;
+      order.stage -= 1;
+      order.updatedAt = new Date().toISOString();
+      const idx = order.events.map((e) => e.stage).lastIndexOf(removed);
+      if (idx >= 0) order.events.splice(idx, 1);
+      saveOrders(orders);
+      renderOrders();
+    });
+    actions.append(advance, revert);
+  }
+
+  const del = el('button', 'danger', 'Delete');
+  del.addEventListener('click', () => {
+    if (!confirm(`Delete ${order.orderNo} permanently?`)) return;
+    orders = orders.filter((o) => o.id !== order.id);
+    saveOrders(orders);
+    renderOrders();
+  });
+  actions.append(del);
+  return card;
+}
+
+// ---------- new order ----------
+
+function addLineRow(shape = '', pcs = '') {
+  const row = $('#lineRowTpl').content.firstElementChild.cloneNode(true);
+  row.querySelector('.shape').value = shape;
+  row.querySelector('.pcs').value = pcs;
+  row.querySelector('.removeLine').addEventListener('click', () => {
+    if ($('#lineRows').children.length > 1) row.remove();
+  });
+  $('#lineRows').append(row);
+}
+
+$('#addLineBtn').addEventListener('click', () => addLineRow());
+
+$('#newOrderBtn').addEventListener('click', () => {
+  $('#newOrderForm').reset();
+  $('#lineRows').replaceChildren();
+  addLineRow('', '');
+  $('#newError').textContent = '';
+  show('new');
+  $('#newOrderForm').querySelector('[name=color]').focus();
+});
+
+document.querySelectorAll('[data-close]').forEach((btn) =>
+  btn.addEventListener('click', () => show('app'))
+);
+
+$('#newOrderForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  $('#newError').textContent = '';
+  const form = new FormData(e.target);
+  const color = String(form.get('color') ?? '').trim();
+  const size = String(form.get('size') ?? '').trim();
+  const lines = [...$('#lineRows').children]
+    .map((row) => ({ shape: row.querySelector('.shape').value.trim(), pcs: Number(row.querySelector('.pcs').value) }))
+    .filter((l) => l.shape || l.pcs);
+
+  if (!color) return ($('#newError').textContent = 'Stone color is required.');
+  if (!size) return ($('#newError').textContent = 'Stone size is required.');
+  if (lines.length === 0) return ($('#newError').textContent = 'Add at least one shape with its piece count.');
+  for (const line of lines) {
+    if (!line.shape) return ($('#newError').textContent = 'Every line needs a shape.');
+    if (!Number.isInteger(line.pcs) || line.pcs < 1) {
+      return ($('#newError').textContent = `Piece count for "${line.shape}" must be a whole number of 1 or more.`);
+    }
+  }
+
+  const now = new Date().toISOString();
+  orders.push({
+    id: Date.now(),
+    orderNo: nextOrderNo(),
+    customer: String(form.get('customer') ?? '').trim().slice(0, 120),
+    color: color.slice(0, 60),
+    size: size.slice(0, 40),
+    notes: String(form.get('notes') ?? '').trim().slice(0, 1000),
+    stage: 1,
+    createdAt: now,
+    updatedAt: now,
+    lines,
+    events: [{ stage: 1, at: now }],
+  });
+  saveOrders(orders);
+  show('app');
+});
+
+// ---------- backup ----------
+
+$('#exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(orders, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a');
+  a.href = url;
+  a.download = `gemstone-orders-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+$('#importBtn').addEventListener('click', () => $('#importFile').click());
+
+$('#importFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const incoming = JSON.parse(await file.text());
+    if (!Array.isArray(incoming)) throw new Error('That file is not an order backup.');
+    const known = new Set(orders.map((o) => o.id));
+    const added = incoming.filter((o) => o && !known.has(o.id));
+    if (added.length === 0) return alert('Nothing new to import.');
+    if (!confirm(`Import ${added.length} order(s) from this backup?`)) return;
+    orders = orders.concat(added);
+    saveOrders(orders);
+    renderOrders();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+renderOrders();

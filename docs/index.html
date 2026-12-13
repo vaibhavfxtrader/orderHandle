@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Gemstone order tracker with five-stage progress ticks." />
+  <title>Gemstone Orders</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">◆ Gemstone Orders</div>
+    <div class="who">
+      <span class="muted" id="storageNote">Saved in this browser</span>
+    </div>
+  </header>
+
+  <main>
+    <section id="appView" class="view">
+      <div class="toolbar">
+        <h1>Orders</h1>
+        <div class="actions">
+          <button id="exportBtn" class="ghost" title="Download a backup file of all orders">Export</button>
+          <button id="importBtn" class="ghost" title="Restore orders from a backup file">Import</button>
+          <input id="importFile" type="file" accept="application/json" hidden />
+          <button id="newOrderBtn" class="primary">+ New order</button>
+        </div>
+      </div>
+
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search order no, customer, color, size, shape…" />
+        <select id="stageFilter">
+          <option value="">All stages</option>
+          <option value="open">In progress</option>
+          <option value="1">1 · Order written</option>
+          <option value="2">2 · MM done</option>
+          <option value="3">3 · On machine</option>
+          <option value="4">4 · Gone for girdle</option>
+          <option value="5">5 · Stone ready</option>
+        </select>
+      </div>
+
+      <div id="orderList" class="orders"></div>
+      <p id="emptyState" class="muted" hidden>No orders match.</p>
+    </section>
+
+    <section id="newView" class="view card" hidden>
+      <div class="toolbar">
+        <h1>New order</h1>
+        <button class="ghost" data-close>Close</button>
+      </div>
+      <form id="newOrderForm">
+        <div class="grid-3">
+          <label>Stone color * <input name="color" required maxlength="60" placeholder="e.g. Blue" /></label>
+          <label>Size * <input name="size" required maxlength="40" placeholder="e.g. 8x6 mm" /></label>
+          <label>Customer <input name="customer" maxlength="120" /></label>
+        </div>
+
+        <fieldset class="lines">
+          <legend>Shapes and pieces</legend>
+          <div id="lineRows"></div>
+          <button type="button" id="addLineBtn" class="ghost">+ Add shape</button>
+        </fieldset>
+
+        <label>Notes <textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+        <p class="error" id="newError" role="alert"></p>
+        <button type="submit" class="primary">Upload order</button>
+      </form>
+    </section>
+  </main>
+
+  <template id="lineRowTpl">
+    <div class="lineRow">
+      <input class="shape" placeholder="Shape (e.g. Oval)" required maxlength="40" />
+      <input class="pcs" type="number" min="1" step="1" placeholder="Pcs" required />
+      <button type="button" class="link removeLine">Remove</button>
+    </div>
+  </template>
+
+  <template id="orderCardTpl">
+    <article class="orderCard">
+      <div class="orderHead">
+        <div>
+          <span class="orderNo"></span>
+          <span class="customer muted"></span>
+        </div>
+        <span class="badge"></span>
+      </div>
+      <div class="meta muted"></div>
+      <ul class="shapeList"></ul>
+      <p class="notes" hidden></p>
+      <ol class="stageTrack"></ol>
+      <div class="stageMeta muted"></div>
+      <div class="orderActions"></div>
+    </article>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
