@@ -12,10 +12,11 @@ order list for everyone.
 ## Stages
 
 1. Order written
-2. MM done
-3. On machine
-4. Gone for girdle
-5. Stone ready
+2. Raw cutting
+3. MM done
+4. On machine
+5. Gone for girdle
+6. Stone ready
 
 Stages must be ticked in order. The last one can be unticked to correct a mistake.
 

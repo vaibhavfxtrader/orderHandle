@@ -187,7 +187,7 @@ test('stages tick one at a time, in order, up to stone ready', async () => {
     { shape: 'Round', size: '8x6 mm', pcs: 8 },
   ]);
 
-  for (let expected = 2; expected <= 5; expected++) {
+  for (let expected = 2; expected <= 6; expected++) {
     const ticked = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
     assert.equal(ticked.status, 200);
     assert.equal(ticked.data.order.stage, expected);
@@ -205,8 +205,8 @@ test('stages tick one at a time, in order, up to stone ready', async () => {
   assert.equal(staffRevert.status, 403);
   const ownerRevert = await call('POST', `/api/orders/${order.id}/revert`, { cookie: ownerCookie });
   assert.equal(ownerRevert.status, 200);
-  assert.equal(ownerRevert.data.order.stage, 4);
-  assert.equal(ownerRevert.data.order.events.length, 4);
+  assert.equal(ownerRevert.data.order.stage, 5);
+  assert.equal(ownerRevert.data.order.events.length, 5);
 });
 
 test('search and stage filter', async () => {
@@ -226,14 +226,49 @@ test('search and stage filter', async () => {
   assert.equal(none.data.orders.length, 0);
 
   const open = await call('GET', '/api/orders?stage=open', { cookie: ownerCookie });
-  assert.ok(open.data.orders.every((o) => o.stage < 5));
+  assert.ok(open.data.orders.every((o) => o.stage < 6));
 
   const stage1 = await call('GET', '/api/orders?stage=1', { cookie: ownerCookie });
   assert.ok(stage1.data.orders.some((o) => o.id === created.data.order.id));
   assert.ok(stage1.data.orders.every((o) => o.stage === 1));
 
-  const done = await call('GET', '/api/orders?stage=5', { cookie: ownerCookie });
-  assert.ok(done.data.orders.every((o) => o.stage === 5));
+  const done = await call('GET', '/api/orders?stage=6', { cookie: ownerCookie });
+  assert.ok(done.data.orders.every((o) => o.stage === 6));
+});
+
+test('old five-stage orders are shifted up when Raw cutting is added', async () => {
+  const { db: store } = await import('../src/db.js');
+  // Simulate a file written before Raw cutting existed.
+  store.stageLayout = 5;
+  const legacy = {
+    id: 999,
+    order_no: 'ORD-9999',
+    customer: 'Legacy',
+    color: 'Blue',
+    size: '8x6',
+    notes: '',
+    urgent: false,
+    stage: 2, // meant "MM done" under the old numbering
+    created_by: 1,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    lines: [{ shape: 'Oval', size: '8x6', pcs: 1 }],
+    events: [
+      { stage: 1, user_id: 1, created_at: new Date().toISOString() },
+      { stage: 2, user_id: 1, created_at: new Date().toISOString() },
+    ],
+  };
+  store.orders.push(legacy);
+  const { save } = await import('../src/db.js');
+  save();
+
+  // Reload the file the way a fresh start would.
+  const fresh = (await import(`../src/db.js?reload=${Date.now()}`)).db;
+  const migrated = fresh.orders.find((o) => o.id === 999);
+  assert.ok(migrated, 'legacy order still present');
+  assert.equal(migrated.stage, 3, 'stage 2 (old MM done) becomes stage 3');
+  assert.deepEqual(migrated.events.map((e) => e.stage), [1, 3]);
+  assert.equal(fresh.stageLayout, 6);
 });
 
 test('data survives a restart (written to disk)', async () => {

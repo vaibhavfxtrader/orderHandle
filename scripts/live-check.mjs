@@ -1,4 +1,4 @@
-// Confirms the live GitHub Pages site serves the mobile redesign.
+// Confirms the live GitHub Pages site serves the latest order-card changes.
 const base = 'https://vaibhavfxtrader.github.io/orderHandle/';
 const t = Date.now();
 
@@ -7,15 +7,15 @@ const css = await (await fetch(`${base}styles.css?t=${t}`)).text();
 const js = await (await fetch(`${base}app.js?t=${t}`)).text();
 
 const checks = {
-  'bottom tab bar in html': html.includes('class="tabbar"'),
-  'three tabs': (html.match(/data-tab="/g) ?? []).length === 3,
-  'tools sheet in html': html.includes('id="moreMenu"'),
-  'phone breakpoint 760px': css.includes('max-width: 760px'),
-  'tab bar is fixed': /\.tabbar\s*{[^}]*position:\s*fixed/.test(css),
-  'thumb-sized actions': css.includes('min-height: 48px'),
-  'sheet wired in script': js.includes('function openSheet'),
-  'shape/size card layout': /\.lineRow \.shape\s*{[^}]*grid-column/.test(css),
+  'customer name in card title': html.includes('class="orderName"'),
+  'order number removed from card': !html.includes('class="orderNo"'),
+  'urgent flag element': html.includes('class="urgentFlag"'),
+  'urgent checkbox in form': html.includes('name="urgent"'),
+  'urgent filter option': html.includes('value="urgent"'),
+  'colour chip style': /\.tagList \.tag-color/.test(css),
+  'urgent card edge': /\.orderCard\.is-urgent/.test(css),
+  'urgent sorts first': js.includes('Number(!!b.urgent)'),
 };
 
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);
-console.log(Object.values(checks).every(Boolean) ? 'LIVE: mobile redesign is published' : 'LIVE: still serving an older build');
+console.log(Object.values(checks).every(Boolean) ? 'LIVE: latest card changes are published' : 'LIVE: still serving an older build');

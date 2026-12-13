@@ -222,7 +222,7 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   padding: 0;
   margin: 16px 0 0;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   position: relative;
 }
 .stageTrack::before {
@@ -323,8 +323,8 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 
   /* Ticks stay on one line; labels wrap under them. */
   .stageTrack { gap: 0; margin-top: 14px; }
-  .stageTrack li { font-size: 0.64rem; line-height: 1.25; }
-  .stageTrack .tick { width: 26px; height: 26px; margin-bottom: 6px; font-size: 0.85rem; }
+  .stageTrack li { font-size: 0.58rem; line-height: 1.2; }
+  .stageTrack .tick { width: 24px; height: 24px; margin-bottom: 6px; font-size: 0.8rem; }
   .stageTrack::before { top: 13px; left: 9%; right: 9%; }
 
   /* Thumb-friendly actions, primary on top. */

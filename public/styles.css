@@ -149,7 +149,7 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 .shapeList li { background: var(--surface-2); border: 1px solid var(--border); padding: 5px 11px; border-radius: 8px; font-size: 0.86rem; }
 .notes { font-size: 0.9rem; color: var(--muted); margin: 0 0 12px; white-space: pre-wrap; }
 
-.stageTrack { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(5, 1fr); position: relative; }
+.stageTrack { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(6, 1fr); position: relative; }
 .stageTrack::before {
   content: "";
   position: absolute;
@@ -228,8 +228,8 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   .shapeList li { font-size: 0.82rem; padding: 4px 9px; }
 
   .stageTrack { gap: 0; margin-top: 14px; }
-  .stageTrack li { font-size: 0.64rem; line-height: 1.25; }
-  .stageTrack .tick { width: 26px; height: 26px; margin-bottom: 6px; font-size: 0.85rem; }
+  .stageTrack li { font-size: 0.58rem; line-height: 1.2; }
+  .stageTrack .tick { width: 24px; height: 24px; margin-bottom: 6px; font-size: 0.8rem; }
   .stageTrack::before { top: 13px; left: 9%; right: 9%; }
 
   .orderActions { flex-direction: column-reverse; gap: 8px; }

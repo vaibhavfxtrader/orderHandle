@@ -172,3 +172,30 @@ console.log('pages build checks passed');
   assert.equal(saved[1].customer, 'Urgent One');
   console.log('urgent flag saved per order');
 }
+
+// 7. A new order starts at stage 1 and has six stages to tick.
+{
+  const page = await withFreshPage();
+  const saved = await submit(page, { color: 'Blue', customer: 'Fresh', rows: [row('Oval', '8x6 mm', 1)] });
+  assert.equal(saved[0].stage, 1);
+  assert.equal(saved[0].events.length, 1);
+  console.log('new order starts at stage 1 of 6');
+}
+
+// 8. Orders saved before Raw cutting existed shift up one stage, once.
+{
+  store.clear();
+  store.set('gemstone-orders-v1', JSON.stringify([
+    { id: 1, orderNo: 'ORD-0001', customer: 'Old one', color: 'Blue', size: '8x6', notes: '', stage: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', lines: [{ shape: 'Oval', size: '8x6', pcs: 1 }], events: [{ stage: 1, at: '2026-01-01T00:00:00Z' }] },
+    { id: 2, orderNo: 'ORD-0002', customer: 'Old two', color: 'Red', size: '9x7', notes: '', stage: 2, createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', lines: [{ shape: 'Pear', size: '9x7', pcs: 2 }], events: [{ stage: 1, at: '2026-01-02T00:00:00Z' }, { stage: 2, at: '2026-01-02T01:00:00Z' }] },
+  ]));
+  for (const key of [...elements.keys()]) elements.delete(key);
+  await import(`${new URL('../docs/app.js', import.meta.url)}?migrate=${Math.random()}`);
+
+  const migrated = JSON.parse(store.get('gemstone-orders-v1'));
+  assert.equal(migrated[0].stage, 1, 'stage 1 stays stage 1');
+  assert.equal(migrated[1].stage, 3, 'old stage 2 (MM done) becomes stage 3');
+  assert.deepEqual(migrated[1].events.map((e) => e.stage), [1, 3]);
+  assert.equal(store.get('gemstone-orders-stages'), '6', 'layout recorded so it only shifts once');
+  console.log('old orders migrated to the six-stage layout');
+}

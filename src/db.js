@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { STAGE_COUNT } from './stages.js';
 
 // A tiny JSON-file store. A shop's dataset is small (hundreds of orders), so the
 // whole document is rewritten atomically on each change. Node 18 has no built-in
@@ -23,6 +24,24 @@ function load() {
 
 // Read once at startup. Run `npm run seed` before `npm start` on first use.
 export const db = load();
+
+// Raw cutting was inserted as stage 2. Files written before that used the old
+// five-step numbering, so shift those orders once and record the new layout.
+if ((db.stageLayout ?? 5) !== STAGE_COUNT) {
+  db.orders = db.orders.map((order) =>
+    order.stage <= 1
+      ? order
+      : {
+          ...order,
+          stage: Math.min(order.stage + 1, STAGE_COUNT),
+          events: order.events.map((ev) => ({
+            ...ev,
+            stage: ev.stage === 1 ? 1 : Math.min(ev.stage + 1, STAGE_COUNT),
+          })),
+        }
+  );
+  db.stageLayout = STAGE_COUNT;
+}
 
 export function save() {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });

@@ -32,7 +32,7 @@ const checks = {
   'three tabs': () =>
     assert.equal((html.match(/class="tab[^"]*"[^>]*data-tab=|data-tab="[a-z]+"/g) ?? []).length, 3),
   'tools sheet hidden until opened': () => assert.match(html, /class="sheet" id="moreMenu" hidden/),
-  'phone stage labels shrink': () => assert.match(phoneBlock, /\.stageTrack li\s*{[^}]*font-size:\s*0\.64rem/),
+  'phone stage labels shrink': () => assert.match(phoneBlock, /\.stageTrack li\s*{[^}]*font-size:\s*0\.58rem/),
 };
 
 for (const [name, check] of Object.entries(checks)) {

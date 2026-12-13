@@ -1,5 +1,6 @@
 const STAGES = [
   { key: 'written', label: 'Order written' },
+  { key: 'raw', label: 'Raw cutting' },
   { key: 'mm', label: 'MM done' },
   { key: 'machine', label: 'On machine' },
   { key: 'girdle', label: 'Gone for girdle' },
@@ -7,6 +8,8 @@ const STAGES = [
 ];
 
 const STORAGE_KEY = 'gemstone-orders-v1';
+// Orders saved before the Raw cutting stage used the old five-step numbering.
+const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -28,11 +31,29 @@ function loadOrders() {
   }
 }
 
-function saveOrders(orders) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+// Before Raw cutting was added, stage 2 meant "MM done". Shift those orders
+// up one step so the tick track keeps pointing at the right work.
+function migrateStageLayout(list) {
+  if (localStorage.getItem(STORAGE_LAYOUT_KEY) === String(STAGES.length)) return list;
+  const migrated = list.map((order) => {
+    if (order.stage <= 1) return order;
+    return {
+      ...order,
+      stage: Math.min(order.stage + 1, STAGES.length),
+      events: order.events.map((ev) => ({ ...ev, stage: ev.stage === 1 ? 1 : Math.min(ev.stage + 1, STAGES.length) })),
+    };
+  });
+  saveOrders(migrated);
+  localStorage.setItem(STORAGE_LAYOUT_KEY, String(STAGES.length));
+  return migrated;
 }
 
-let orders = loadOrders();
+let orders = migrateStageLayout(loadOrders());
+
+function saveOrders(orders) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+  localStorage.setItem(STORAGE_LAYOUT_KEY, String(STAGES.length));
+}
 
 function nextOrderNo() {
   const highest = orders.reduce((max, o) => Math.max(max, Number(String(o.orderNo).replace(/\D/g, '')) || 0), 0);

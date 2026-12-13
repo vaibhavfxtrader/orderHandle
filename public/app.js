@@ -1,5 +1,6 @@
 const STAGES = [
   { key: 'written', label: 'Order written' },
+  { key: 'raw', label: 'Raw cutting' },
   { key: 'mm', label: 'MM done' },
   { key: 'machine', label: 'On machine' },
   { key: 'girdle', label: 'Gone for girdle' },
