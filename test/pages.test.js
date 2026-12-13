@@ -91,10 +91,15 @@ function row(shape, size, pcs) {
   return r;
 }
 
-async function submit(page, { color, customer, rows }) {
+async function submit(page, { color, customer, rows, urgent = false }) {
   page.lineRows.replaceChildren(...rows);
   const form = makeEl('form');
-  const fields = new Map([['color', color], ['customer', customer ?? ''], ['notes', '']]);
+  const fields = new Map([
+    ['color', color],
+    ['customer', customer ?? ''],
+    ['notes', ''],
+    ['urgent', urgent ? 'on' : null],
+  ]);
   globalThis.FormData = class {
     get(name) { return fields.get(name) ?? null; }
   };
@@ -122,7 +127,9 @@ async function submit(page, { color, customer, rows }) {
   ]);
   assert.equal(order.lines.reduce((s, l) => s + l.pcs, 0), 25);
   assert.equal(order.stage, 1);
-  console.log('multi-size order: 3 shapes, 3 sizes, 25 pcs in one order');
+  assert.equal(order.customer, 'Ravi');
+  assert.equal(order.urgent, false);
+  console.log('multi-size order: 3 shapes, 3 sizes, 25 pcs, customer kept');
 }
 
 // 4. A line without a size is rejected, not silently stored.
@@ -148,3 +155,20 @@ async function submit(page, { color, customer, rows }) {
 }
 
 console.log('pages build checks passed');
+
+// 6. Urgent orders are stored with the flag, sorted first, and can be filtered.
+{
+  const page = await withFreshPage();
+  await submit(page, { color: 'Blue', customer: 'Normal', rows: [row('Oval', '8x6 mm', 3)] });
+  const saved = await submit(page, {
+    color: 'Red',
+    customer: 'Urgent One',
+    urgent: true,
+    rows: [row('Pear', '9x6 mm', 2)],
+  });
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].urgent, false);
+  assert.equal(saved[1].urgent, true);
+  assert.equal(saved[1].customer, 'Urgent One');
+  console.log('urgent flag saved per order');
+}

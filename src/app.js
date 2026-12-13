@@ -80,6 +80,7 @@ function toOrder(o) {
     size: o.size,
     sizes: [...new Set(o.lines.map(lineSize).filter(Boolean))],
     notes: o.notes,
+    urgent: !!o.urgent,
     stage: o.stage,
     totalPcs: o.lines.reduce((sum, l) => sum + l.pcs, 0),
     createdBy: usernameOf(o.created_by),
@@ -94,13 +95,15 @@ function loadOrders({ q, stage } = {}) {
   const needle = q ? q.toLowerCase() : '';
   return db.orders
     .filter((o) => {
+      if (stage === 'urgent' && !o.urgent) return false;
       if (stage === 'open' && o.stage >= STAGE_COUNT) return false;
       if (Number.isInteger(stage) && o.stage !== stage) return false;
       if (!needle) return true;
       return [o.order_no, o.customer, o.color, o.size, ...o.lines.map((l) => `${l.shape} ${l.size ?? ''}`)]
         .some((field) => String(field).toLowerCase().includes(needle));
     })
-    .sort((a, b) => b.id - a.id)
+    // Urgent orders float to the top, then newest first.
+    .sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || b.id - a.id)
     .map(toOrder);
 }
 
@@ -134,7 +137,14 @@ function readOrderInput(body) {
     }
   }
   // `size` keeps the first line's size for older clients that expect one.
-  return { color: color.slice(0, 60), size: lines[0].size, customer, notes, lines };
+  return {
+    color: color.slice(0, 60),
+    size: lines[0].size,
+    customer,
+    notes,
+    urgent: body?.urgent === true,
+    lines,
+  };
 }
 
 // ---------- route handlers ----------
@@ -278,6 +288,7 @@ route('GET', '/api/orders', requireUser, ({ res, url }) => {
   let stage;
   const rawStage = url.searchParams.get('stage');
   if (rawStage === 'open') stage = 'open';
+  else if (rawStage === 'urgent') stage = 'urgent';
   else if (rawStage !== null && rawStage !== '') {
     const n = Number(rawStage);
     if (Number.isInteger(n) && n >= 0 && n <= STAGE_COUNT) stage = n;
@@ -296,6 +307,7 @@ route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
     color: value.color,
     size: value.size,
     notes: value.notes,
+    urgent: value.urgent,
     stage: 1,
     created_by: req.user.id,
     created_at: now,

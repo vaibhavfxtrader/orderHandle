@@ -8,6 +8,7 @@
   --accent: #39b87a;
   --accent-dim: #1f5f42;
   --danger: #e06666;
+  --urgent: #ff6b5e;
   --radius: 12px;
   --tap: 46px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -156,8 +157,34 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 }
 .orderHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .orderTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
-.orderNo { font-weight: 700; letter-spacing: 0.02em; font-size: 1.02rem; }
-.customer { font-size: 0.9rem; }
+.orderName { font-weight: 700; letter-spacing: 0.01em; font-size: 1.02rem; word-break: break-word; }
+
+/* Urgent orders stand out with a red edge and flag. */
+.orderCard.is-urgent { border-color: var(--urgent); box-shadow: inset 3px 0 0 var(--urgent); }
+.urgentFlag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--urgent);
+  color: #1a0707;
+  white-space: nowrap;
+}
+.urgent-check input { width: auto; margin: 0; accent-color: var(--urgent); }
+.urgent-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  min-height: var(--tap);
+}
+.urgent-check:has(input:checked) { border-color: var(--urgent); background: rgba(224, 102, 102, 0.1); }
 
 .badge {
   font-size: 0.78rem;
@@ -172,13 +199,20 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 
 .meta { font-size: 0.88rem; margin: 5px 0 12px; }
 
-.shapeList { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
-.shapeList li {
+.tagList { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.tagList .tag {
   background: var(--surface-2);
   border: 1px solid var(--border);
   padding: 5px 11px;
   border-radius: 8px;
   font-size: 0.86rem;
+}
+/* The stone colour uses the same pill style, tinted so it reads as the colour. */
+.tagList .tag-color {
+  border-color: var(--accent-dim);
+  background: rgba(57, 184, 122, 0.12);
+  color: var(--accent);
+  font-weight: 600;
 }
 .notes { font-size: 0.9rem; color: var(--muted); margin: 0 0 12px; white-space: pre-wrap; }
 
@@ -284,8 +318,7 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   /* Order card */
   .orderCard { padding: 14px; }
   .orderHead { align-items: center; }
-  .orderNo { font-size: 1rem; }
-  .customer { font-size: 0.85rem; }
+  .orderName { font-size: 1rem; }
   .shapeList li { font-size: 0.82rem; padding: 4px 9px; }
 
   /* Ticks stay on one line; labels wrap under them. */

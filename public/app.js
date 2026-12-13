@@ -113,17 +113,24 @@ function renderOrder(order) {
   const isOwner = state.user?.role === 'owner';
   const complete = order.stage >= STAGES.length;
 
-  card.querySelector('.orderNo').textContent = order.orderNo;
-  card.querySelector('.customer').textContent = order.customer ? `· ${order.customer}` : '';
+  card.querySelector('.orderName').textContent = order.customer || 'Unnamed customer';
+  if (order.urgent) {
+    card.classList.add('is-urgent');
+    card.querySelector('.urgentFlag').hidden = false;
+  }
   const badge = card.querySelector('.badge');
   badge.textContent = complete ? 'Stone ready' : `Stage ${order.stage} of ${STAGES.length}`;
   if (complete) badge.classList.add('done');
 
   card.querySelector('.meta').textContent =
-    `${order.color} · ${order.sizes.join(', ')} · ${order.totalPcs} pcs · by ${order.createdBy} on ${fmtDate(order.createdAt)}`;
+    `${order.sizes.join(', ')} · ${order.totalPcs} pcs · by ${order.createdBy} on ${fmtDate(order.createdAt)}`;
 
-  const shapeList = card.querySelector('.shapeList');
-  for (const line of order.lines) shapeList.append(el('li', null, `${line.shape} · ${line.size} — ${line.pcs} pcs`));
+  // Colour sits alongside the shapes, styled the same way.
+  const tags = card.querySelector('.tagList');
+  tags.append(el('li', 'tag tag-color', order.color));
+  for (const line of order.lines) {
+    tags.append(el('li', 'tag', `${line.shape} · ${line.size} — ${line.pcs} pcs`));
+  }
 
   if (order.notes) {
     const notes = card.querySelector('.notes');
@@ -184,7 +191,7 @@ function renderOrder(order) {
   if (isOwner) {
     const del = el('button', 'danger', 'Delete');
     del.addEventListener('click', async () => {
-      if (!confirm(`Delete ${order.orderNo} permanently?`)) return;
+      if (!confirm(`Delete ${order.customer || order.orderNo} permanently?`)) return;
       try {
         await api(`/api/orders/${order.id}`, { method: 'DELETE' });
         await loadOrders();
@@ -239,6 +246,7 @@ $('#newOrderForm').addEventListener('submit', async (e) => {
         color: form.get('color'),
         customer: form.get('customer'),
         notes: form.get('notes'),
+        urgent: form.get('urgent') === 'on',
         lines,
       },
     });

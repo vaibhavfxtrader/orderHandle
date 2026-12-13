@@ -32,6 +32,7 @@
         <select id="stageFilter" aria-label="Filter by stage">
           <option value="">All stages</option>
           <option value="open">In progress</option>
+          <option value="urgent">Urgent only</option>
           <option value="1">1 · Order written</option>
           <option value="2">2 · MM done</option>
           <option value="3">3 · On machine</option>
@@ -52,8 +53,13 @@
       <form id="newOrderForm">
         <div class="grid-2">
           <label>Stone color * <input name="color" required maxlength="60" placeholder="e.g. Blue" /></label>
-          <label>Customer <input name="customer" maxlength="120" /></label>
+          <label>Customer <input name="customer" maxlength="120" placeholder="Name on the order" /></label>
         </div>
+
+        <label class="check urgent-check">
+          <input type="checkbox" name="urgent" />
+          <span>Urgent order</span>
+        </label>
 
         <fieldset class="lines">
           <legend>Shapes, sizes and pieces</legend>
@@ -114,13 +120,13 @@
     <article class="orderCard">
       <div class="orderHead">
         <div class="orderTitle">
-          <span class="orderNo"></span>
-          <span class="customer muted"></span>
+          <span class="orderName"></span>
+          <span class="urgentFlag" hidden>Urgent</span>
         </div>
         <span class="badge"></span>
       </div>
       <div class="meta muted"></div>
-      <ul class="shapeList"></ul>
+      <ul class="tagList"></ul>
       <p class="notes" hidden></p>
       <ol class="stageTrack"></ol>
       <div class="stageMeta muted"></div>

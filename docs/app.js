@@ -110,13 +110,15 @@ function visibleOrders() {
   const stage = $('#stageFilter').value;
   return orders
     .filter((o) => {
+      if (stage === 'urgent' && !o.urgent) return false;
       if (stage === 'open' && o.stage >= STAGES.length) return false;
-      if (stage && stage !== 'open' && o.stage !== Number(stage)) return false;
+      if (stage && stage !== 'open' && stage !== 'urgent' && o.stage !== Number(stage)) return false;
       if (!needle) return true;
-      return [o.orderNo, o.customer, o.color, o.size, ...o.lines.map((l) => `${l.shape} ${lineSize(o, l)}`)]
+      return [o.customer, o.orderNo, o.color, o.size, ...o.lines.map((l) => `${l.shape} ${lineSize(o, l)}`)]
         .some((field) => String(field ?? '').toLowerCase().includes(needle));
     })
-    .sort((a, b) => b.id - a.id);
+    // Urgent orders float to the top, then newest first.
+    .sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || b.id - a.id);
 }
 
 function renderOrders() {
@@ -138,18 +140,23 @@ function renderOrder(order) {
   const card = $('#orderCardTpl').content.firstElementChild.cloneNode(true);
   const complete = order.stage >= STAGES.length;
 
-  card.querySelector('.orderNo').textContent = order.orderNo;
-  card.querySelector('.customer').textContent = order.customer ? `· ${order.customer}` : '';
+  card.querySelector('.orderName').textContent = order.customer || 'Unnamed customer';
+  if (order.urgent) {
+    card.classList.add('is-urgent');
+    card.querySelector('.urgentFlag').hidden = false;
+  }
   const badge = card.querySelector('.badge');
   badge.textContent = complete ? 'Stone ready' : `Stage ${order.stage} of ${STAGES.length}`;
   if (complete) badge.classList.add('done');
 
   card.querySelector('.meta').textContent =
-    `${order.color} · ${orderSizes(order).join(', ')} · ${totalPcs(order)} pcs · written ${fmtDate(order.createdAt)}`;
+    `${orderSizes(order).join(', ')} · ${totalPcs(order)} pcs · written ${fmtDate(order.createdAt)}`;
 
-  const shapeList = card.querySelector('.shapeList');
+  // Colour sits alongside the shapes, styled the same way.
+  const tags = card.querySelector('.tagList');
+  tags.append(el('li', 'tag tag-color', order.color));
   for (const line of order.lines) {
-    shapeList.append(el('li', null, `${line.shape} · ${lineSize(order, line)} — ${line.pcs} pcs`));
+    tags.append(el('li', 'tag', `${line.shape} · ${lineSize(order, line)} — ${line.pcs} pcs`));
   }
 
   if (order.notes) {
@@ -273,6 +280,7 @@ $('#newOrderForm').addEventListener('submit', (e) => {
     color: color.slice(0, 60),
     size: lines[0].size.slice(0, 40),
     notes: String(form.get('notes') ?? '').trim().slice(0, 1000),
+    urgent: form.get('urgent') === 'on',
     stage: 1,
     createdAt: now,
     updatedAt: now,

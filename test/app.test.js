@@ -140,6 +140,31 @@ test('one order can hold several sizes, each with its own shape and pcs', async 
   assert.ok(bySize.data.orders.some((o) => o.id === order.id));
 });
 
+test('urgent orders are flagged, sorted first and filterable', async () => {
+  const normal = await call('POST', '/api/orders', {
+    cookie: ownerCookie,
+    body: { color: 'Blue', customer: 'Normal Co', lines: [{ shape: 'Oval', size: '8x6', pcs: 2 }] },
+  });
+  assert.equal(normal.status, 201);
+  assert.equal(normal.data.order.urgent, false);
+  assert.equal(normal.data.order.customer, 'Normal Co');
+
+  const urgent = await call('POST', '/api/orders', {
+    cookie: ownerCookie,
+    body: { color: 'Red', customer: 'Urgent Co', urgent: true, lines: [{ shape: 'Pear', size: '9x6', pcs: 2 }] },
+  });
+  assert.equal(urgent.status, 201);
+  assert.equal(urgent.data.order.urgent, true);
+
+  // Urgent floats to the top of the default list.
+  const all = await call('GET', '/api/orders', { cookie: ownerCookie });
+  assert.equal(all.data.orders[0].id, urgent.data.order.id);
+
+  const only = await call('GET', '/api/orders?stage=urgent', { cookie: ownerCookie });
+  assert.ok(only.data.orders.length >= 1);
+  assert.ok(only.data.orders.every((o) => o.urgent === true));
+});
+
 test('stages tick one at a time, in order, up to stone ready', async () => {
   const created = await call('POST', '/api/orders', {
     cookie: staffCookie,
