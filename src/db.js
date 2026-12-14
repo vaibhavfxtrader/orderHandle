@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { STAGE_COUNT } from './stages.js';
+import { hashPassword } from './auth.js';
 
 // A tiny JSON-file store. A shop's dataset is small (hundreds of orders), so the
 // whole document is rewritten atomically on each change. Node 18 has no built-in
@@ -63,4 +64,25 @@ export function nextOrderNo() {
 
 export function nowIso() {
   return new Date().toISOString();
+}
+
+// Creates the owner account from OWNER_USER / OWNER_PASS when the database has
+// no owner yet. Safe to call on every boot: it does nothing once one exists.
+export function ensureOwner() {
+  if (db.users.some((u) => u.role === 'owner')) return false;
+  const username = (process.env.OWNER_USER ?? 'owner').trim();
+  const password = process.env.OWNER_PASS ?? '';
+  if (password.length < 6) return false;
+  db.users.push({
+    id: nextId('users'),
+    username,
+    password_hash: hashPassword(password),
+    role: 'owner',
+    can_mark: true,
+    can_upload: true,
+    created_at: nowIso(),
+  });
+  save();
+  console.log(`Owner account created: ${username}`);
+  return true;
 }

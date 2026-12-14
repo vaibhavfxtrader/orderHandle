@@ -1,6 +1,13 @@
 import { createApp } from './src/app.js';
+import { ensureOwner } from './src/db.js';
 
 const port = Number(process.env.PORT ?? 3000);
+
+// On a host (Render etc.) `npm run seed` may not run, so create the owner from
+// OWNER_PASS on first boot. Locally the same rule applies; without OWNER_PASS
+// nothing is created and the login page says what to do.
+ensureOwner();
+
 const server = createApp();
 
 server.on('error', (err) => {
