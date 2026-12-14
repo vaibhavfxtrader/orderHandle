@@ -50,10 +50,10 @@ base = `http://127.0.0.1:${server.address().port}`;
 }
 
 
-test('default staff cannot upload; owner can grant permission', async () => {
+test('new staff are view-only until the owner grants permissions', async () => {
   const created = await call('POST', '/api/users', {
     cookie: ownerCookie,
-    body: { username: 'cut1', password: 'staff-pass', canUpload: false },
+    body: { username: 'cut1', password: 'staff-pass' },
   });
   assert.equal(created.status, 201);
 
@@ -61,20 +61,68 @@ test('default staff cannot upload; owner can grant permission', async () => {
   assert.equal(staffLogin.status, 200);
   staffCookie = staffLogin.setCookie.split(';')[0];
 
+  // View-only: cannot create, cannot mark.
   const denied = await call('POST', '/api/orders', {
     cookie: staffCookie,
-    body: { color: 'Blue', size: '8x6', lines: [{ shape: 'Oval', pcs: 3 }] },
+    body: { color: 'Blue', lines: [{ shape: 'Oval', size: '8x6', pcs: 3 }] },
   });
   assert.equal(denied.status, 403);
+  assert.match(denied.data.error, /upload permission/i);
 
+  const order = await call('POST', '/api/orders', {
+    cookie: ownerCookie,
+    body: { color: 'Blue', lines: [{ shape: 'Oval', size: '8x6', pcs: 3 }] },
+  });
+  const cannotMark = await call('POST', `/api/orders/${order.data.order.id}/advance`, {
+    cookie: staffCookie,
+    body: { pcs: 3, worker: 'cut1' },
+  });
+  assert.equal(cannotMark.status, 403);
+  assert.match(cannotMark.data.error, /view permission/i);
+
+  // The owner grants mark and create separately.
   const { data: users } = await call('GET', '/api/users', { cookie: ownerCookie });
   const staff = users.users.find((u) => u.username === 'cut1');
-  const granted = await call('PATCH', `/api/users/${staff.id}`, { cookie: ownerCookie, body: { canUpload: true } });
-  assert.equal(granted.status, 200);
-  assert.equal(granted.data.user.canUpload, true);
+  assert.equal(staff.canMark, false);
+  assert.equal(staff.canCreate, false);
+
+  const markOnly = await call('PATCH', `/api/users/${staff.id}`, {
+    cookie: ownerCookie,
+    body: { canMark: true },
+  });
+  assert.equal(markOnly.status, 200);
+  assert.equal(markOnly.data.user.canMark, true);
+  assert.equal(markOnly.data.user.canCreate, false, 'mark permission does not grant creating');
+
+  const marked = await call('POST', `/api/orders/${order.data.order.id}/advance`, {
+    cookie: staffCookie,
+    body: { pcs: 3, worker: 'cut1' },
+  });
+  assert.equal(marked.status, 200);
+  assert.equal(marked.data.order.stage, 2);
+
+  const stillCannotCreate = await call('POST', '/api/orders', {
+    cookie: staffCookie,
+    body: { color: 'Red', lines: [{ shape: 'Pear', size: '5x5', pcs: 1 }] },
+  });
+  assert.equal(stillCannotCreate.status, 403);
+
+  const grantCreate = await call('PATCH', `/api/users/${staff.id}`, {
+    cookie: ownerCookie,
+    body: { canCreate: true },
+  });
+  assert.equal(grantCreate.status, 200);
+  assert.equal(grantCreate.data.user.canCreate, true);
+
+  const canNowCreate = await call('POST', '/api/orders', {
+    cookie: staffCookie,
+    body: { color: 'Red', lines: [{ shape: 'Pear', size: '5x5', pcs: 1 }] },
+  });
+  assert.equal(canNowCreate.status, 201);
 
   const { data: me } = await call('GET', '/api/me', { cookie: staffCookie });
-  assert.equal(me.user.canUpload, true);
+  assert.equal(me.user.canMark, true);
+  assert.equal(me.user.canCreate, true);
 });
 
 test('only the owner can manage staff', async () => {

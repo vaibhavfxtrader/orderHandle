@@ -14,6 +14,8 @@ import {
   requireUser,
   requireOwner,
   requireUploader,
+  requireMarker,
+  requireEditor,
   publicUser,
 } from './auth.js';
 
@@ -273,21 +275,29 @@ route('POST', '/api/users', requireOwner, ({ res, body }) => {
     username,
     password_hash: hashPassword(password),
     role: 'staff',
-    can_upload: !!body?.canUpload,
+    // Staff start with view only; the owner grants each permission.
+    can_mark: !!body?.canMark,
+    can_upload: !!(body?.canCreate ?? body?.canUpload),
     created_at: nowIso(),
   });
   save();
   sendJson(res, 201, { ok: true });
 });
 
-// Grant or revoke a staff member's upload permission.
+// Grant or revoke a staff member's permissions: mark stages, edit, create orders.
 route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
   const id = Number(params.id);
   const target = db.users.find((u) => u.id === id);
   if (!target) throw new HttpError(404, 'User not found.');
-  if (target.role === 'owner') throw new HttpError(400, 'The owner always has upload permission.');
-  if (body?.canUpload === undefined) throw new HttpError(400, 'Nothing to update.');
-  target.can_upload = !!body.canUpload;
+  if (target.role === 'owner') throw new HttpError(400, 'The owner already has every permission.');
+
+  const updates = [];
+  if (body?.canMark !== undefined) updates.push(['can_mark', !!body.canMark]);
+  if (body?.canCreate !== undefined) updates.push(['can_upload', !!body.canCreate]);
+  else if (body?.canUpload !== undefined) updates.push(['can_upload', !!body.canUpload]);
+  if (updates.length === 0) throw new HttpError(400, 'Nothing to update.');
+
+  for (const [column, value] of updates) target[column] = value;
   save();
   sendJson(res, 200, { user: publicUser(target) });
 });
@@ -351,7 +361,7 @@ route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
 });
 
 // Tick the next stage: stages complete one at a time, in order.
-route('POST', '/api/orders/:id/advance', requireUser, ({ res, params, req, body }) => {
+route('POST', '/api/orders/:id/advance', requireMarker, ({ res, params, req, body }) => {
   const id = Number(params.id);
   const order = db.orders.find((o) => o.id === id);
   if (!order) throw new HttpError(404, 'Order not found.');
@@ -372,7 +382,7 @@ route('POST', '/api/orders/:id/advance', requireUser, ({ res, params, req, body 
 });
 
 // Untick the last completed stage (a correction; owner only).
-route('POST', '/api/orders/:id/revert', requireOwner, ({ res, params }) => {
+route('POST', '/api/orders/:id/revert', requireEditor, ({ res, params }) => {
   const id = Number(params.id);
   const order = db.orders.find((o) => o.id === id);
   if (!order) throw new HttpError(404, 'Order not found.');

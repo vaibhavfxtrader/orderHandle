@@ -71,10 +71,35 @@ export function requireOwner(ctx) {
   if (ctx.req.user.role !== 'owner') throw new HttpError(403, 'Only the owner can do that.');
 }
 
+// Staff start with view only. The owner grants each of these separately.
+export function canMark(user) {
+  return user.role === 'owner' || !!user.can_mark;
+}
+// Edit means unticking the last stage, so only the owner can take back a tick.
+export function canEdit(user) {
+  return user.role === 'owner';
+}
+export function canCreate(user) {
+  return user.role === 'owner' || !!user.can_upload;
+}
+
+export function requireMarker(ctx) {
+  requireUser(ctx);
+  if (!canMark(ctx.req.user)) {
+    throw new HttpError(403, 'You only have view permission. Ask the owner to allow marking stages.');
+  }
+}
+
+export function requireEditor(ctx) {
+  requireUser(ctx);
+  if (!canEdit(ctx.req.user)) {
+    throw new HttpError(403, 'You cannot edit orders. Only the owner can untick a stage.');
+  }
+}
+
 export function requireUploader(ctx) {
   requireUser(ctx);
-  const { user } = ctx.req;
-  if (user.role !== 'owner' && !user.can_upload) {
+  if (!canCreate(ctx.req.user)) {
     throw new HttpError(403, 'You do not have upload permission. Ask the owner to grant it.');
   }
 }
@@ -84,6 +109,10 @@ export function publicUser(user) {
     id: user.id,
     username: user.username,
     role: user.role,
-    canUpload: user.role === 'owner' || !!user.can_upload,
+    canMark: canMark(user),
+    canEdit: canEdit(user),
+    canCreate: canCreate(user),
+    // Older name kept so existing clients keep working.
+    canUpload: canCreate(user),
   };
 }

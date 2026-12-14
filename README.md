@@ -5,18 +5,18 @@
 Order tracking for gemstone cutting: orders are written with each stone's colour and
 per-shape size, then move through five production stages, ticked one at a time.
 
-The live GitHub Pages site needs no sign-in and saves orders in your own browser.
-The Node app in this repo is the shared version: accounts, staff permissions, and one
-order list for everyone.
+The live GitHub Pages site opens with a sign-in screen and saves orders in your own
+browser. The Node app in this repo is the shared version: password accounts, staff
+permissions granted by the owner, and one order list for everyone.
 
 ## Stages
 
 1. Order written
-2. Raw cutting
-3. MM done
-4. On machine
-5. Gone for girdle
-6. Stone ready
+2. Cutting
+3. MM
+4. Israil
+5. Gridle
+6. Ready
 
 Stages must be ticked in order. The last one can be unticked to correct a mistake.
 
@@ -32,14 +32,18 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 
 | | Live site (`docs/`) | Node app |
 |---|---|---|
-| Sign-in & staff permissions | no | yes |
+| Sign-in | name only, browser-side | username + password |
+| Staff permissions | no | owner grants each one |
 | Shared order list | no — per browser | yes |
 | Needs a server | no | yes |
 
 ## Roles (Node app)
 
-- **Owner** — always can upload, manages staff, can grant or revoke each staff member's upload permission, can untick and delete.
-- **Staff** — can sign in and tick stages. Can upload orders only if the owner granted them upload permission.
+- **Owner** — full access: creates orders, marks and unticks stages, deletes orders, manages staff, and grants or revokes each staff permission.
+- **Staff (new)** — starts **view only**: can sign in and see orders, nothing else.
+- The owner ticks these permissions on for each staff member:
+  - **Mark** — can tick the next stage done, with pcs count and worker name.
+  - **Create** — can create new orders.
 
 ## Running it
 

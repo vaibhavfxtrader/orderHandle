@@ -245,7 +245,9 @@ async function boot() {
     return;
   }
   $('#who').hidden = false;
-  $('#whoName').textContent = `${user.username} · ${user.role}${user.role === 'owner' || user.canUpload ? ' · can upload' : ''}`;
+  $('#whoName').textContent =
+    `${user.username} · ${user.role}` +
+    (user.role === 'owner' ? ' · full access' : user.canCreate ? ' · can create' : user.canMark ? ' · can mark' : ' · view only');
   $('#newOrderBtn').hidden = !(user.role === 'owner' || user.canUpload);
   $('#permBtn').hidden = user.role !== 'owner';
   show('#appView');
@@ -304,7 +306,8 @@ function renderOrders() {
 
 function renderOrder(order) {
   const card = $('#orderCardTpl').content.firstElementChild.cloneNode(true);
-  const canUpload = state.user?.role === 'owner' || state.user?.canUpload;
+  const canMark = state.user?.role === 'owner' || state.user?.canMark;
+  const canUpload = canMark || state.user?.canUpload;
   const isOwner = state.user?.role === 'owner';
   const complete = order.stage >= STAGES.length;
 
@@ -372,7 +375,10 @@ function renderOrder(order) {
       : 'Waiting for Cutting';
 
   const actions = card.querySelector('.orderActions');
-  if (!complete) {
+  if (!complete && !canMark) {
+    actions.append(el('span', 'muted viewNote', 'View only'));
+  }
+  if (!complete && canMark) {
     const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
     advance.addEventListener('click', async () => {
       const nextStage = STAGES[order.stage];
@@ -493,25 +499,33 @@ async function loadStaff() {
       const tr = el('tr');
       tr.append(el('td', null, user.username), el('td', null, user.role));
 
-      const permCell = el('td');
-      if (user.role === 'owner') {
-        permCell.append(el('span', 'muted', 'Always'));
-      } else {
-        const toggle = el('input');
-        toggle.type = 'checkbox';
-        toggle.checked = user.canUpload;
-        toggle.addEventListener('change', async () => {
-          toggle.disabled = true;
-          try {
-            await api(`/api/users/${user.id}`, { method: 'PATCH', body: { canUpload: toggle.checked } });
-          } catch (err) {
-            toggle.checked = !toggle.checked;
-            $('#staffError').textContent = err.message;
-          } finally {
-            toggle.disabled = false;
-          }
-        });
-        permCell.append(toggle);
+      // Owner has everything; staff get three independent toggles.
+      const permissions = [
+        { key: 'canMark', flag: 'can_mark' },
+        { key: 'canCreate', flag: 'can_upload' },
+      ];
+      for (const permission of permissions) {
+        const cell = el('td');
+        if (user.role === 'owner') {
+          cell.append(el('span', 'muted', '✓'));
+        } else {
+          const toggle = el('input');
+          toggle.type = 'checkbox';
+          toggle.checked = user[permission.key];
+          toggle.addEventListener('change', async () => {
+            toggle.disabled = true;
+            try {
+              await api(`/api/users/${user.id}`, { method: 'PATCH', body: { [permission.key]: toggle.checked } });
+            } catch (err) {
+              toggle.checked = !toggle.checked;
+              $('#staffError').textContent = err.message;
+            } finally {
+              toggle.disabled = false;
+            }
+          });
+          cell.append(toggle);
+        }
+        tr.append(cell);
       }
 
       const actionCell = el('td');
@@ -527,7 +541,7 @@ async function loadStaff() {
         actionCell.append(del);
       }
 
-      tr.append(permCell, actionCell);
+      tr.append(actionCell);
       tbody.append(tr);
     }
   } catch (err) {
@@ -542,7 +556,12 @@ $('#addStaffForm').addEventListener('submit', async (e) => {
   try {
     await api('/api/users', {
       method: 'POST',
-      body: { username: form.get('username'), password: form.get('password'), canUpload: form.get('canUpload') === 'on' },
+      body: {
+        username: form.get('username'),
+        password: form.get('password'),
+        canMark: form.get('canMark') === 'on',
+        canCreate: form.get('canCreate') === 'on',
+      },
     });
     e.target.reset();
     await loadStaff();
