@@ -47,8 +47,22 @@ if ((db.stageLayout ?? 5) !== STAGE_COUNT) {
 export function save() {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const tmp = `${dbPath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, dbPath);
+  const data = JSON.stringify(db, null, 2);
+  fs.writeFileSync(tmp, data);
+  // Windows (and OneDrive sync) can briefly lock the target file, making rename
+  // fail with EPERM/EBUSY. Retry a few times, then fall back to writing in place.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.renameSync(tmp, dbPath);
+      return;
+    } catch (err) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+      const until = Date.now() + 40 * (attempt + 1);
+      while (Date.now() < until); // short spin: save is called synchronously
+    }
+  }
+  fs.writeFileSync(dbPath, data);
+  fs.rmSync(tmp, { force: true });
 }
 
 export function nextId(collection) {
