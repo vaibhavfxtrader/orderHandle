@@ -60,7 +60,7 @@ function getEl(sel) {
 
 globalThis.document = { querySelector: getEl, querySelectorAll: () => [], createElement: makeEl };
 const store = new Map();
-globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
+globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
 globalThis.window = { scrollTo() {} };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};

@@ -14,10 +14,21 @@
     <div class="brand">◆ Gemstone Orders</div>
     <div class="who">
       <span class="muted" id="whoNote">Saved in this browser</span>
+      <button type="button" id="logoutBtn" class="link" hidden>Sign out</button>
     </div>
   </header>
 
   <main>
+    <section id="loginView" class="view card narrow" hidden>
+      <h1>Sign in</h1>
+      <p class="muted">Enter your name to open the order tracker on this device.</p>
+      <form id="loginForm">
+        <label>Your name * <input name="username" required maxlength="80" autocomplete="username" placeholder="e.g. Ravi" /></label>
+        <p class="error" id="loginError" role="alert"></p>
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+    </section>
+
     <section id="appView" class="view">
       <div class="page-head">
         <h1>Orders</h1>

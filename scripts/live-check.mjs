@@ -19,6 +19,9 @@ const checks = {
   'worker required': js.includes('Enter the worker name for this stage.'),
   'worker shown under tick': js.includes("'tickWorker', ev.worker"),
   'worker saved with pcs': js.includes('pcs, worker'),
+  'login screen': html.includes('id="loginView"'),
+  'sign out button': html.includes('id="logoutBtn"'),
+  'login applied on load': js.includes('applyLogin();'),
 };
 
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

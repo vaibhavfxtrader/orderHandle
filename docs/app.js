@@ -8,6 +8,7 @@ const STAGES = [
 ];
 
 const STORAGE_KEY = 'gemstone-orders-v1';
+const LOGIN_KEY = 'gemstone-login-name';
 // Orders saved before the Raw cutting stage used the old five-step numbering.
 const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
 
@@ -359,6 +360,47 @@ $('#drawDialog').addEventListener('click', (e) => {
   if (e.target.id === 'drawDialog') closeDrawer();
 });
 
+function currentUser() {
+  return (localStorage.getItem(LOGIN_KEY) ?? '').trim();
+}
+
+function setSignedIn(name) {
+  if (name) localStorage.setItem(LOGIN_KEY, name);
+  else localStorage.removeItem(LOGIN_KEY);
+}
+
+function applyLogin() {
+  const user = currentUser();
+  const signedIn = Boolean(user);
+  $('#loginView').hidden = signedIn;
+  $('#appView').hidden = !signedIn;
+  $('#newView').hidden = true;
+  $('#logoutBtn').hidden = !signedIn;
+  if (signedIn) {
+    $('#whoNote').textContent = `Signed in as ${user}`;
+  }
+}
+
+$('#loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  const name = String(form.get('username') ?? '').trim();
+  if (!name) {
+    $('#loginError').textContent = 'Enter your name to sign in.';
+    return;
+  }
+  setSignedIn(name.slice(0, 80));
+  $('#loginError').textContent = '';
+  e.target.reset();
+  applyLogin();
+  renderOrders();
+});
+
+$('#logoutBtn').addEventListener('click', () => {
+  setSignedIn(null);
+  applyLogin();
+});
+
 let searchTimer;
 $('#search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -452,7 +494,6 @@ function renderOrder(order) {
       li.title = `✓ ${fmtDate(ev.at)}${ev.worker ? ` · ${ev.worker}` : ''}`;
       // Pieces produced at that stage, and the worker name.
       if (Number.isInteger(ev.pcs)) li.append(el('span', 'tickPcs', `${ev.pcs} pcs`));
-      if (ev.worker) li.append(el('span', 'tickWorker', ev.worker));
       if (ev.worker) li.append(el('span', 'tickWorker', ev.worker));
     }
   });
@@ -610,4 +651,5 @@ $('#importFile').addEventListener('change', async (e) => {
   }
 });
 
+applyLogin();
 renderOrders();
