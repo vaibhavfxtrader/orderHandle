@@ -97,6 +97,7 @@ function toOrder(o) {
       at: e.created_at,
       by: usernameOf(e.user_id),
       pcs: Number.isInteger(e.pcs) ? e.pcs : null,
+      worker: e.worker ?? usernameOf(e.user_id),
     })),
   };
 }
@@ -357,13 +358,15 @@ route('POST', '/api/orders/:id/advance', requireUser, ({ res, params, req, body 
   if (order.stage >= STAGE_COUNT) throw new HttpError(400, 'All stages are already complete.');
   // Pieces that came out of this stage. Required: it is how waste is spotted.
   const pcs = Number(body?.pcs);
+  const worker = String(body?.worker ?? '').trim().slice(0, 80);
   if (!Number.isInteger(pcs) || pcs < 0) {
     throw new HttpError(400, 'Enter how many pcs came out of this stage.');
   }
+  if (!worker) throw new HttpError(400, 'Enter the worker name for this stage.');
   const now = nowIso();
   order.stage += 1;
   order.updated_at = now;
-  order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now, pcs });
+  order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now, pcs, worker });
   save();
   sendJson(res, 200, { order: getOrder(id) });
 });

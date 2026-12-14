@@ -178,16 +178,10 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 .stageTrack li.done { color: var(--text); }
 .stageTrack li.next .tick { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px rgba(57, 184, 122, 0.15); }
 
-.stageMeta { font-size: 0.78rem; margin-top: 10px; min-height: 1em; }
-
-/* Pieces produced at a stage, shown under its tick label. */
-.stageTrack .tickPcs {
-  display: block;
-  font-size: 0.7rem;
-  color: var(--accent);
-  font-weight: 600;
-  margin-top: 1px;
-}
+.stageTrack .tickPcs { display: block; font-size: 0.7rem; color: var(--accent); font-weight: 600; margin-top: 1px; }
+.stageTrack .tickWorker { display: block; font-size: 0.64rem; color: var(--muted); line-height: 1.15; overflow-wrap: anywhere; margin-top: 2px; }
+.workerField { margin: 0; }
+.workerField input { margin-top: 4px; }
 
 /* ---- fancy shape drawer ---- */
 .drawDialog {
@@ -349,3 +343,14 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   .stageTrack::before { top: 12px; }
   .brand { font-size: 0.92rem; }
 }
+
+.stageTrack .tickWorker {
+  display: block;
+  font-size: 0.64rem;
+  color: var(--muted);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.workerField { margin: 0; }
+.workerField input { margin-top: 4px; }

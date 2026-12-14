@@ -169,6 +169,7 @@ function askPcs(stageLabel, order) {
   $('#pcsTitle').textContent = `Moving to ${stageLabel}`;
   $('#pcsHint').textContent = `How many pcs came out at ${stageLabel}?`;
   $('#pcsInput').value = suggestion;
+  $('#workerInput').value = state.user.username;
   $('#pcsError').textContent = '';
   $('#pcsDialog').hidden = false;
   $('#pcsInput').focus();
@@ -193,7 +194,13 @@ function confirmPcs() {
     $('#pcsError').textContent = 'Enter a whole number of pcs (0 or more).';
     return;
   }
-  closePcsDialog(pcs);
+  const worker = $('#workerInput').value.trim();
+  if (!worker) {
+    $('#pcsError').textContent = 'Enter the worker name for this stage.';
+    $('#workerInput').focus();
+    return;
+  }
+  closePcsDialog({ pcs, worker: worker.slice(0, 80) });
 }
 
 const $ = (sel) => document.querySelector(sel);
@@ -350,8 +357,10 @@ function renderOrder(order) {
     track.append(li);
     if (step <= order.stage) {
       const ev = eventsByStage.get(step);
-      li.title = ev ? `✓ ${fmtDate(ev.at)} by ${ev.by}` : '✓';
+      li.title = ev ? `✓ ${fmtDate(ev.at)} by ${ev.worker || ev.by}` : '✓';
       if (ev && Number.isInteger(ev.pcs)) li.append(el('span', 'tickPcs', `${ev.pcs} pcs`));
+      if (ev?.worker) li.append(el('span', 'tickWorker', ev.worker));
+      if (ev?.worker) li.append(el('span', 'tickWorker', ev.worker));
     }
   });
 
@@ -367,11 +376,14 @@ function renderOrder(order) {
     const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
     advance.addEventListener('click', async () => {
       const nextStage = STAGES[order.stage];
-      const pcs = await askPcs(nextStage.label, order);
-      if (pcs === null) return; // cancelled
+      const result = await askPcs(nextStage.label, order);
+      if (result === null) return; // cancelled
       advance.disabled = true;
       try {
-        await api(`/api/orders/${order.id}/advance`, { method: 'POST', body: { pcs } });
+        await api(`/api/orders/${order.id}/advance`, {
+          method: 'POST',
+          body: { pcs: result.pcs, worker: result.worker },
+        });
         await loadOrders();
       } catch (err) {
         advance.disabled = false;

@@ -221,14 +221,21 @@ test('stages tick one at a time with a pcs count, up to ready', async () => {
   const noPcs = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
   assert.equal(noPcs.status, 400);
   assert.match(noPcs.data.error, /pcs/i);
-  const badPcs = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie, body: { pcs: -1 } });
+  const noWorker = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie, body: { pcs: 20 } });
+  assert.equal(noWorker.status, 400);
+  assert.match(noWorker.data.error, /worker name/i);
+  const badPcs = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie, body: { pcs: -1, worker: 'Asha' } });
   assert.equal(badPcs.status, 400);
 
   // Pieces fall off along the way: 20 cut, 18 MM, 18 israil, 17 gridle, 17 ready.
   const counts = [20, 18, 18, 17, 17];
   for (let expected = 2; expected <= 6; expected++) {
     const pcs = counts[expected - 2];
-    const ticked = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie, body: { pcs } });
+    const worker = `Worker ${expected}`;
+    const ticked = await call('POST', `/api/orders/${order.id}/advance`, {
+      cookie: staffCookie,
+      body: { pcs, worker },
+    });
     assert.equal(ticked.status, 200);
     assert.equal(ticked.data.order.stage, expected);
     assert.deepEqual(
@@ -236,11 +243,13 @@ test('stages tick one at a time with a pcs count, up to ready', async () => {
       Array.from({ length: expected }, (_, i) => i + 1)
     );
     assert.equal(ticked.data.order.events.at(-1).pcs, pcs, `stage ${expected} stores its pcs`);
+    assert.equal(ticked.data.order.events.at(-1).worker, worker, `stage ${expected} stores its worker`);
   }
 
   const finished = await call('GET', '/api/orders', { cookie: ownerCookie });
   const finalEvents = finished.data.orders.find((o) => o.id === order.id).events;
   assert.deepEqual(finalEvents.map((e) => e.pcs), [null, 20, 18, 18, 17, 17]);
+  assert.deepEqual(finalEvents.map((e) => e.worker), ['cut1', 'Worker 2', 'Worker 3', 'Worker 4', 'Worker 5', 'Worker 6']);
 
   const overflow = await call('POST', `/api/orders/${order.id}/advance`, { cookie: staffCookie });
   assert.equal(overflow.status, 400);

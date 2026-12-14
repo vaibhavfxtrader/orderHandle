@@ -59,6 +59,7 @@ function askPcs(stageLabel, order) {
   $('#pcsTitle').textContent = `Moving to ${stageLabel}`;
   $('#pcsHint').textContent = `How many pcs came out at ${stageLabel}?`;
   $('#pcsInput').value = suggestion;
+  $('#workerInput').value = localStorage.getItem('gemstone-worker-name') ?? '';
   $('#pcsError').textContent = '';
   $('#pcsDialog').hidden = false;
   $('#pcsInput').focus();
@@ -83,7 +84,14 @@ function confirmPcs() {
     $('#pcsError').textContent = 'Enter a whole number of pcs (0 or more).';
     return;
   }
-  closePcsDialog(pcs);
+  const worker = $('#workerInput').value.trim();
+  if (!worker) {
+    $('#pcsError').textContent = 'Enter the worker name for this stage.';
+    $('#workerInput').focus();
+    return;
+  }
+  localStorage.setItem('gemstone-worker-name', worker.slice(0, 80));
+  closePcsDialog({ pcs, worker: worker.slice(0, 80) });
 }
 
 $('.pcsConfirm').addEventListener('click', confirmPcs);
@@ -441,9 +449,11 @@ function renderOrder(order) {
     track.append(li);
     const ev = eventsByStage.get(step);
     if (ev) {
-      li.title = `✓ ${fmtDate(ev.at)}`;
-      // Pieces produced at that stage, shown under the label.
+      li.title = `✓ ${fmtDate(ev.at)}${ev.worker ? ` · ${ev.worker}` : ''}`;
+      // Pieces produced at that stage, and the worker name.
       if (Number.isInteger(ev.pcs)) li.append(el('span', 'tickPcs', `${ev.pcs} pcs`));
+      if (ev.worker) li.append(el('span', 'tickWorker', ev.worker));
+      if (ev.worker) li.append(el('span', 'tickWorker', ev.worker));
     }
   });
 
@@ -459,11 +469,12 @@ function renderOrder(order) {
     const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
     advance.addEventListener('click', async () => {
       const nextStage = STAGES[order.stage];
-      const pcs = await askPcs(nextStage.label, order);
-      if (pcs === null) return; // cancelled
+      const result = await askPcs(nextStage.label, order);
+      if (result === null) return; // cancelled
+      const { pcs, worker } = result;
       order.stage += 1;
       order.updatedAt = new Date().toISOString();
-      order.events.push({ stage: order.stage, at: order.updatedAt, pcs });
+      order.events.push({ stage: order.stage, at: order.updatedAt, pcs, worker });
       saveOrders(orders);
       renderOrders();
     });

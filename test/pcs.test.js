@@ -100,5 +100,6 @@ assert.equal(saved[0].events.length, 1);
 console.log('cancelled tick leaves the order at stage 1');
 
 assert.match(src, /askPcs\(nextStage\.label, order\)/, 'advance asks for pcs before ticking');
-assert.match(src, /events\.push\(\{ stage: order\.stage, at: order\.updatedAt, pcs \}\)/, 'pcs is saved with the tick');
+assert.match(src, /Enter the worker name for this stage\./, 'worker name is required');
+assert.match(src, /events\.push\(\{ stage: order\.stage, at: order\.updatedAt, pcs, worker \}\)/, 'pcs and worker are saved with the tick');
 console.log('pcs dialog checks passed');

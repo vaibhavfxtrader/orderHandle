@@ -263,6 +263,16 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   font-weight: 600;
   margin-top: 1px;
 }
+.stageTrack .tickWorker {
+  display: block;
+  font-size: 0.64rem;
+  color: var(--muted);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.workerField { margin: 0; }
+.workerField input { margin-top: 4px; }
 
 /* ---- fancy shape drawer ---- */
 .drawDialog {
@@ -433,6 +443,8 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   .stageTrack { gap: 0; margin-top: 14px; }
   .stageTrack li { font-size: 0.58rem; line-height: 1.2; }
   .stageTrack .tick { width: 24px; height: 24px; margin-bottom: 6px; font-size: 0.8rem; }
+  .stageTrack .tickPcs { font-size: 0.58rem; }
+  .stageTrack .tickWorker { font-size: 0.52rem; }
   .stageTrack::before { top: 13px; left: 9%; right: 9%; }
 
   /* Thumb-friendly actions, primary on top. */

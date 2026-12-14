@@ -15,6 +15,10 @@ const checks = {
   'canvas does not scroll on touch': /#drawCanvas\s*{[^}]*touch-action:\s*none/.test(css),
   'drawing saved on the line': js.includes('row.fancy = { size, strokes }'),
   'preview renderer': js.includes('function drawFancyPreview'),
+  'worker name field': html.includes('id="workerInput"'),
+  'worker required': js.includes('Enter the worker name for this stage.'),
+  'worker shown under tick': js.includes("'tickWorker', ev.worker"),
+  'worker saved with pcs': js.includes('pcs, worker'),
 };
 
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

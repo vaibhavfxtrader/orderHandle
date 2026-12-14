@@ -48,6 +48,7 @@ globalThis.document = {
       if (sel === '#orderCardTpl' || sel === '#lineRowTpl') {
         node.content = { firstElementChild: makeEl() };
       }
+      if (sel === '#workerInput') node.value = 'Tester';
       elements.set(sel, node);
     }
     return elements.get(sel);
