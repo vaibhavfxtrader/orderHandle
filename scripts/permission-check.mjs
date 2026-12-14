@@ -31,6 +31,20 @@ console.log('create staff (no permissions):', created.status);
 const staff = await call('POST', '/api/login', { body: { username: u, password: 'staff-pass-1' } });
 console.log('staff login:', staff.status);
 
+// New staff are unapproved: the owner must approve the account first.
+const pendingList = await call('GET', '/api/orders', { cookie: staff.cookie });
+console.log('unapproved: list blocked ->', pendingList.status);
+const pendingRow = (await call('GET', '/api/users', { cookie: owner.cookie })).data.users.find(
+  (x) => x.username === u
+);
+const approved = await call('PATCH', `/api/users/${pendingRow.id}`, {
+  cookie: owner.cookie,
+  body: { approved: true },
+});
+console.log('owner approves:', approved.status, '| approved:', approved.data.user?.approved);
+const approvedList = await call('GET', '/api/orders', { cookie: staff.cookie });
+console.log('approved: list allowed ->', approvedList.status);
+
 const order = await call('POST', '/api/orders', {
   cookie: owner.cookie,
   body: { color: 'Blue', customer: 'Perm test', lines: [{ shape: 'Oval', size: '8x6', pcs: 2 }] },

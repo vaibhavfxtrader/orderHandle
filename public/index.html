@@ -27,6 +27,13 @@
       </form>
     </section>
 
+    <!-- Staff who signed in but are not approved by the owner yet -->
+    <section id="pendingView" class="view card narrow" hidden>
+      <h1>Waiting for approval</h1>
+      <p class="muted">Your account was created but the owner has not approved it yet. Ask the owner to approve you in Staff &amp; permissions, then sign in again.</p>
+      <button type="button" class="ghost" id="pendingLogoutBtn">Sign out</button>
+    </section>
+
     <!-- Dashboard -->
     <section id="appView" class="view" hidden>
       <div class="toolbar">
@@ -94,7 +101,7 @@
       </div>
       <table class="staffTable">
         <thead>
-          <tr><th>Name</th><th>Role</th><th>Mark</th><th>Create</th><th></th></tr>
+          <tr><th>Name</th><th>Role</th><th>Approved</th><th>Mark</th><th>Create</th><th></th></tr>
         </thead>
         <tbody id="staffBody"></tbody>
       </table>

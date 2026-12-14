@@ -9,6 +9,9 @@ const STAGES = [
 
 const STORAGE_KEY = 'gemstone-orders-v1';
 const LOGIN_KEY = 'gemstone-login-name';
+// Staff approvals live on this device: the owner ticks who may open the orders.
+const STAFF_KEY = 'gemstone-staff-approvals';
+const OWNER_KEY = 'gemstone-owner';
 // Orders saved before the Raw cutting stage used the old five-step numbering.
 const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
 
@@ -364,20 +367,59 @@ function currentUser() {
   return (localStorage.getItem(LOGIN_KEY) ?? '').trim();
 }
 
-function setSignedIn(name) {
+function isOwner() {
+  return localStorage.getItem(OWNER_KEY) === '1';
+}
+
+function loadStaff() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STAFF_KEY) ?? '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStaff(staff) {
+  localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
+}
+
+function isApproved(name) {
+  return Boolean(name) && loadStaff()[name] === true;
+}
+
+function setSignedIn(name, owner) {
   if (name) localStorage.setItem(LOGIN_KEY, name);
   else localStorage.removeItem(LOGIN_KEY);
+  if (owner) localStorage.setItem(OWNER_KEY, '1');
+  else localStorage.removeItem(OWNER_KEY);
+}
+
+// Every name seen on this device is remembered so the owner can approve it.
+function rememberName(name) {
+  const staff = loadStaff();
+  if (!(name in staff)) {
+    staff[name] = false;
+    saveStaff(staff);
+  }
 }
 
 function applyLogin() {
   const user = currentUser();
-  const signedIn = Boolean(user);
-  $('#loginView').hidden = signedIn;
+  const owner = Boolean(user) && isOwner();
+  const approved = owner || isApproved(user);
+  const signedIn = Boolean(user) && approved;
+  $('#loginView').hidden = Boolean(user);
+  $('#pendingView').hidden = !(user && !approved);
   $('#appView').hidden = !signedIn;
   $('#newView').hidden = true;
-  $('#logoutBtn').hidden = !signedIn;
+  $('#logoutBtn').hidden = !user;
+  $('#ownerBtn').hidden = !owner;
+  if (user && !approved) {
+    $('#pendingNote').textContent = `${user} is signed in but not approved yet.`;
+  }
   if (signedIn) {
-    $('#whoNote').textContent = `Signed in as ${user}`;
+    $('#whoNote').textContent = `Signed in as ${user}${owner ? ' · owner' : ''}`;
   }
 }
 
@@ -385,11 +427,24 @@ $('#loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
   const name = String(form.get('username') ?? '').trim();
+  const password = String(form.get('password') ?? '');
+  const owner = form.get('isOwner') === 'on';
   if (!name) {
     $('#loginError').textContent = 'Enter your name to sign in.';
     return;
   }
-  setSignedIn(name.slice(0, 80));
+  if (!password) {
+    $('#loginError').textContent = 'Enter your password to sign in.';
+    return;
+  }
+  rememberName(name.slice(0, 80));
+  if (owner) {
+    // The owner is the only one who can approve staff on this device.
+    const staff = loadStaff();
+    staff[name.slice(0, 80)] = true;
+    saveStaff(staff);
+  }
+  setSignedIn(name.slice(0, 80), owner);
   $('#loginError').textContent = '';
   e.target.reset();
   applyLogin();
@@ -399,6 +454,53 @@ $('#loginForm').addEventListener('submit', (e) => {
 $('#logoutBtn').addEventListener('click', () => {
   setSignedIn(null);
   applyLogin();
+});
+
+$('#pendingLogoutBtn').addEventListener('click', () => {
+  setSignedIn(null);
+  applyLogin();
+});
+
+// ---------- owner: approve staff on this device ----------
+
+function renderStaff() {
+  const list = $('#staffList');
+  list.replaceChildren();
+  const staff = loadStaff();
+  const names = Object.keys(staff).sort((a, b) => a.localeCompare(b));
+  if (names.length === 0) {
+    list.append(el('p', 'muted', 'No one has signed in on this device yet.'));
+    return;
+  }
+  for (const name of names) {
+    const row = el('label', 'check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = staff[name] === true;
+    box.addEventListener('change', () => {
+      const next = loadStaff();
+      if (box.checked) next[name] = true;
+      else delete next[name];
+      saveStaff(next);
+      applyLogin();
+    });
+    row.append(box, el('span', null, name));
+    list.append(row);
+  }
+}
+
+$('#ownerBtn').addEventListener('click', () => {
+  renderStaff();
+  $('#staffMenu').hidden = false;
+});
+
+document.querySelectorAll('[data-staff]').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    $('#staffMenu').hidden = true;
+  })
+);
+$('#staffMenu').addEventListener('click', (e) => {
+  if (e.target.id === 'staffMenu') $('#staffMenu').hidden = true;
 });
 
 let searchTimer;

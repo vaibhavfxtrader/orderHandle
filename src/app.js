@@ -275,7 +275,9 @@ route('POST', '/api/users', requireOwner, ({ res, body }) => {
     username,
     password_hash: hashPassword(password),
     role: 'staff',
-    // Staff start with view only; the owner grants each permission.
+    // New staff cannot use the site until the owner approves them, and start
+    // with view only; the owner grants each permission.
+    approved: false,
     can_mark: !!body?.canMark,
     can_upload: !!(body?.canCreate ?? body?.canUpload),
     created_at: nowIso(),
@@ -292,6 +294,7 @@ route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
   if (target.role === 'owner') throw new HttpError(400, 'The owner already has every permission.');
 
   const updates = [];
+  if (body?.approved !== undefined) updates.push(['approved', !!body.approved]);
   if (body?.canMark !== undefined) updates.push(['can_mark', !!body.canMark]);
   if (body?.canCreate !== undefined) updates.push(['can_upload', !!body.canCreate]);
   else if (body?.canUpload !== undefined) updates.push(['can_upload', !!body.canUpload]);

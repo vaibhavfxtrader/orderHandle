@@ -64,6 +64,9 @@ export function attachUser(req) {
 // Route guards, passed as handlers before the route's own handler.
 export function requireUser({ req }) {
   if (!req.user) throw new HttpError(401, 'Please sign in.');
+  if (!isApproved(req.user)) {
+    throw new HttpError(403, 'Your account is waiting for the owner to approve it.');
+  }
 }
 
 export function requireOwner(ctx) {
@@ -104,11 +107,17 @@ export function requireUploader(ctx) {
   }
 }
 
+// Staff must be approved by the owner before they can use the site at all.
+export function isApproved(user) {
+  return user.role === 'owner' || user.approved !== false;
+}
+
 export function publicUser(user) {
   return {
     id: user.id,
     username: user.username,
     role: user.role,
+    approved: isApproved(user),
     canMark: canMark(user),
     canEdit: canEdit(user),
     canCreate: canCreate(user),

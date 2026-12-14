@@ -25,8 +25,15 @@ await call('POST', '/api/users', {
   cookie: owner.cookie,
   body: { username: staffUser, password: 'staff-pass-1', canMark: true, canCreate: true },
 });
+// New staff must be approved by the owner before they can use the site.
+const staffRow = (await call('GET', '/api/users', { cookie: owner.cookie })).data.users.find(
+  (u) => u.username === staffUser
+);
+await call('PATCH', `/api/users/${staffRow.id}`, { cookie: owner.cookie, body: { approved: true } });
 const staff = await call('POST', '/api/login', { body: { username: staffUser, password: 'staff-pass-1' } });
-console.log('staff password login:', staff.status);
+const staffSeesAfterApprove = await call('GET', '/api/orders', { cookie: staff.cookie });
+console.log('approved staff can read the shared list:', staffSeesAfterApprove.status === 200);
+console.log('staff password login:', staff.status, '| approved:', staff.data.user?.approved);
 
 // Staff creates an order; the owner must see it.
 const made = await call('POST', '/api/orders', {

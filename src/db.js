@@ -44,6 +44,13 @@ if ((db.stageLayout ?? 5) !== STAGE_COUNT) {
   db.stageLayout = STAGE_COUNT;
 }
 
+// Staff accounts created before owner approval existed were already allowed to
+// use the site, so treat them as approved once. New staff start unapproved.
+if (!db.approvalLayout) {
+  db.users = db.users.map((u) => (u.role === 'staff' ? { approved: true, ...u } : u));
+  db.approvalLayout = 1;
+}
+
 export function save() {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const tmp = `${dbPath}.tmp`;

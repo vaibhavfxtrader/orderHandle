@@ -61,6 +61,27 @@ test('new staff are view-only until the owner grants permissions', async () => {
   assert.equal(staffLogin.status, 200);
   staffCookie = staffLogin.setCookie.split(';')[0];
 
+  // Not approved yet: the staff member can sign in but cannot use the site.
+  assert.equal(staffLogin.data.user.approved, false);
+  const blockedOrders = await call('GET', '/api/orders', { cookie: staffCookie });
+  assert.equal(blockedOrders.status, 403);
+  assert.match(blockedOrders.data.error, /approve/i);
+  const approvedMe = await call('GET', '/api/me', { cookie: staffCookie });
+  assert.equal(approvedMe.status, 200);
+  assert.equal(approvedMe.data.user.approved, false);
+
+  // The owner approves the account; it still starts view-only.
+  const { data: beforeApprove } = await call('GET', '/api/users', { cookie: ownerCookie });
+  const pending = beforeApprove.users.find((u) => u.username === 'cut1');
+  const approve = await call('PATCH', `/api/users/${pending.id}`, {
+    cookie: ownerCookie,
+    body: { approved: true },
+  });
+  assert.equal(approve.status, 200);
+  assert.equal(approve.data.user.approved, true);
+  assert.equal(approve.data.user.canMark, false, 'approval does not grant mark');
+  assert.equal(approve.data.user.canCreate, false, 'approval does not grant create');
+
   // View-only: cannot create, cannot mark.
   const denied = await call('POST', '/api/orders', {
     cookie: staffCookie,
@@ -83,6 +104,7 @@ test('new staff are view-only until the owner grants permissions', async () => {
   // The owner grants mark and create separately.
   const { data: users } = await call('GET', '/api/users', { cookie: ownerCookie });
   const staff = users.users.find((u) => u.username === 'cut1');
+  assert.equal(staff.approved, true);
   assert.equal(staff.canMark, false);
   assert.equal(staff.canCreate, false);
 

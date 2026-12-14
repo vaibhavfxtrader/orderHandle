@@ -225,13 +225,18 @@ async function api(path, options = {}) {
 
 function fmtDate(iso) {
   if (!iso) return '';
-  return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString(undefined, {
+  // The server sends ISO UTC strings; only legacy local "YYYY-MM-DD HH:MM:SS"
+  // values (no timezone) need the trailing Z. Appending it again breaks parsing.
+  const text = String(iso);
+  const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : text.replace(' ', 'T') + 'Z');
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(undefined, {
     day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
   });
 }
 
 function show(view) {
-  for (const id of ['#loginView', '#appView', '#newView', '#permView']) $(id).hidden = id !== view;
+  for (const id of ['#loginView', '#appView', '#newView', '#permView', '#pendingView']) $(id).hidden = id !== view;
 }
 
 // ---------- session ----------
@@ -242,6 +247,13 @@ async function boot() {
   if (!user) {
     show('#loginView');
     $('#who').hidden = true;
+    return;
+  }
+  if (user.role !== 'owner' && !user.approved) {
+    // Staff must be approved by the owner before they can use the shared list.
+    show('#pendingView');
+    $('#who').hidden = false;
+    $('#whoName').textContent = `${user.username} · waiting for owner approval`;
     return;
   }
   $('#who').hidden = false;
@@ -273,6 +285,12 @@ $('#logoutBtn').addEventListener('click', async () => {
   await boot();
 });
 
+$('#pendingLogoutBtn').addEventListener('click', async () => {
+  await api('/api/logout', { method: 'POST' });
+  state.user = null;
+  await boot();
+});
+
 // ---------- order list ----------
 
 let searchTimer;
@@ -283,6 +301,7 @@ $('#search').addEventListener('input', () => {
 $('#stageFilter').addEventListener('change', loadOrders);
 
 async function loadOrders() {
+  if (state.user?.role !== 'owner' && !state.user?.approved) return;
   const params = new URLSearchParams();
   const q = $('#search').value.trim();
   const stage = $('#stageFilter').value;
@@ -362,7 +381,6 @@ function renderOrder(order) {
       const ev = eventsByStage.get(step);
       li.title = ev ? `✓ ${fmtDate(ev.at)} by ${ev.worker || ev.by}` : '✓';
       if (ev && Number.isInteger(ev.pcs)) li.append(el('span', 'tickPcs', `${ev.pcs} pcs`));
-      if (ev?.worker) li.append(el('span', 'tickWorker', ev.worker));
       if (ev?.worker) li.append(el('span', 'tickWorker', ev.worker));
     }
   });
@@ -499,6 +517,29 @@ async function loadStaff() {
       const tr = el('tr');
       tr.append(el('td', null, user.username), el('td', null, user.role));
 
+      // Owner approval: until this is ticked the staff member cannot use the site.
+      const approvedCell = el('td');
+      if (user.role === 'owner') {
+        approvedCell.append(el('span', 'muted', '✓'));
+      } else {
+        const approve = el('input');
+        approve.type = 'checkbox';
+        approve.checked = user.approved;
+        approve.addEventListener('change', async () => {
+          approve.disabled = true;
+          try {
+            await api(`/api/users/${user.id}`, { method: 'PATCH', body: { approved: approve.checked } });
+            await loadStaff();
+          } catch (err) {
+            approve.checked = !approve.checked;
+            approve.disabled = false;
+            $('#staffError').textContent = err.message;
+          }
+        });
+        approvedCell.append(approve);
+      }
+      tr.append(approvedCell);
+
       // Owner has everything; staff get three independent toggles.
       const permissions = [
         { key: 'canMark', flag: 'can_mark' },
@@ -512,6 +553,7 @@ async function loadStaff() {
           const toggle = el('input');
           toggle.type = 'checkbox';
           toggle.checked = user[permission.key];
+          toggle.disabled = !user.approved;
           toggle.addEventListener('change', async () => {
             toggle.disabled = true;
             try {
@@ -520,7 +562,7 @@ async function loadStaff() {
               toggle.checked = !toggle.checked;
               $('#staffError').textContent = err.message;
             } finally {
-              toggle.disabled = false;
+              toggle.disabled = !user.approved;
             }
           });
           cell.append(toggle);

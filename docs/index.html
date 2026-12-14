@@ -14,6 +14,7 @@
     <div class="brand">◆ Gemstone Orders</div>
     <div class="who">
       <span class="muted" id="whoNote">Saved in this browser</span>
+      <button type="button" id="ownerBtn" class="link" hidden>Staff &amp; permissions</button>
       <button type="button" id="logoutBtn" class="link" hidden>Sign out</button>
     </div>
   </header>
@@ -21,12 +22,21 @@
   <main>
     <section id="loginView" class="view card narrow" hidden>
       <h1>Sign in</h1>
-      <p class="muted">Enter your name to open the order tracker on this device.</p>
+      <p class="muted">Sign in with your name and password. Staff must be approved by the owner on this device before they can open the orders.</p>
       <form id="loginForm">
         <label>Your name * <input name="username" required maxlength="80" autocomplete="username" placeholder="e.g. Ravi" /></label>
+        <label>Password * <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" /></label>
+        <label class="check"><input type="checkbox" name="isOwner" /> I am the owner</label>
         <p class="error" id="loginError" role="alert"></p>
         <button type="submit" class="primary">Sign in</button>
       </form>
+    </section>
+
+    <section id="pendingView" class="view card narrow" hidden>
+      <h1>Waiting for owner approval</h1>
+      <p class="muted" id="pendingNote"></p>
+      <p class="muted">Ask the owner to sign in on this device and approve this name.</p>
+      <button type="button" class="ghost" id="pendingLogoutBtn">Sign out</button>
     </section>
 
     <section id="appView" class="view">
@@ -116,6 +126,16 @@
       <button type="button" class="sheet-action" data-sheet="export">⤓ Export orders</button>
       <button type="button" class="sheet-action" data-sheet="import">⤒ Import a backup</button>
       <button type="button" class="ghost sheet-close" data-sheet="close">Close</button>
+    </div>
+  </div>
+
+  <!-- Owner-only: approve staff names on this device. -->
+  <div class="sheet" id="staffMenu" hidden>
+    <div class="sheet-panel" role="dialog" aria-label="Staff and permissions">
+      <h2>Staff &amp; permissions</h2>
+      <p class="muted">Names that signed in on this device. Only approved people can open the orders.</p>
+      <div id="staffList"></div>
+      <button type="button" class="ghost sheet-close" data-staff="close">Close</button>
     </div>
   </div>
 

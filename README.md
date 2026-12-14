@@ -32,15 +32,15 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 
 | | Live site (`docs/`) | Node app |
 |---|---|---|
-| Sign-in | name only, browser-side | username + password |
-| Staff permissions | no | owner grants each one |
+| Sign-in | name + password, owner approval on the device | username + password |
+| Staff permissions | on that device: owner approves names | owner approves and grants each one |
 | Shared order list | no — per browser | yes |
 | Needs a server | no | yes |
 
 ## Roles (Node app)
 
 - **Owner** — full access: creates orders, marks and unticks stages, deletes orders, manages staff, and grants or revokes each staff permission.
-- **Staff (new)** — starts **view only**: can sign in and see orders, nothing else.
+- **Staff (new)** — can sign in with their password, but sees only a waiting screen until the owner ticks **Approved** for them in Staff & permissions. After approval they start **view only**.
 - The owner ticks these permissions on for each staff member:
   - **Mark** — can tick the next stage done, with pcs count and worker name.
   - **Create** — can create new orders.

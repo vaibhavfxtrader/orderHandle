@@ -148,7 +148,17 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 
 .error { color: var(--danger); min-height: 1.2em; margin: 8px 0 0; font-size: 0.9rem; }
 .muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
 .empty { text-align: center; padding: 30px 10px; }
+
+label.check { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--text); font-size: 0.9rem; }
+label.check input { width: auto; margin: 0; }
+
+/* Owner's staff approval panel: a plain card on desktop, a sheet on phones. */
+#staffMenu { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#staffMenu[hidden] { display: none; }
+#staffMenu .sheet-panel { position: static; width: min(420px, 100%); max-height: 80vh; overflow-y: auto; border-radius: var(--radius); padding: 18px; display: grid; gap: 10px; }
+#staffList label.check { margin-bottom: 4px; }
 
 .orders { display: grid; gap: 14px; }
 
@@ -510,6 +520,8 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
     background: rgba(0, 0, 0, 0.55);
   }
   .sheet[hidden] { display: none; }
+  #staffMenu { align-items: flex-end; padding: 0; }
+  #staffMenu .sheet-panel { position: absolute; width: 100%; max-height: none; border-radius: 18px 18px 0 0; }
   .sheet-panel {
     position: absolute;
     left: 0;
