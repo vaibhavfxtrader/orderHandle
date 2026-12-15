@@ -175,8 +175,39 @@ assert.match(getEl('#loginError').textContent, /enter your password/i);
 assert.equal(getEl('#appView').hidden, true, 'no password does not sign in');
 console.log('missing password is refused');
 
-// 9. Guard: the page must not render order data before the sign-in check.
+// 9. The first sign-in sets that name's password on the device; a wrong one is refused.
+getEl('#logoutBtn').handlers.click();
+globalThis.FormData = class {
+  get(n) {
+    return n === 'username' ? 'Ravi' : n === 'password' ? 'wrong-pass' : null;
+  }
+};
+getEl('#loginForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
+assert.match(getEl('#loginError').textContent, /wrong password/i);
+assert.equal(getEl('#appView').hidden, true, 'wrong password does not sign in');
+assert.equal(store.get('gemstone-login-name'), undefined, 'wrong password leaves you signed out');
+console.log('wrong password is refused');
+
+// The stored password is a digest, never the plain text.
+const passwords = store.get('gemstone-staff-passwords');
+assert.ok(passwords && !passwords.includes('ravi-pass'), 'password stored as a digest');
+
+// Correct password signs in again.
+globalThis.FormData = class {
+  get(n) { return n === 'username' ? 'Ravi' : n === 'password' ? 'ravi-pass' : null; }
+};
+getEl('#loginForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
+assert.equal(getEl('#appView').hidden, false, 'correct password signs in');
+console.log('correct password signs in');
+
+// 10. Guard: the page must not render order data before the sign-in check,
+// and the new-order form refuses to open without a signed-in edit account.
+getEl('#logoutBtn').handlers.click();
 assert.match(src, /applyLogin\(\);/, 'login must be applied on load');
 assert.match(src, /if \(signedIn\)/, 'signed-in check present');
+assert.match(src, /view === 'new' && !canEditNow\(\)/, 'new-order view is gated on edit rights');
+getEl('#newOrderBtn').handlers.click();
+assert.equal(getEl('#newView').hidden, true, 'order form does not open while signed out');
+console.log('order form is blocked without sign-in');
 
 console.log('all login checks passed');

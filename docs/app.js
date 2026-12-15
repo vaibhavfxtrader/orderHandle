@@ -12,6 +12,8 @@ const LOGIN_KEY = 'gemstone-login-name';
 // Staff approvals live on this device: the owner ticks who may open the orders.
 const STAFF_KEY = 'gemstone-staff-approvals';
 const OWNER_KEY = 'gemstone-owner';
+// Passwords for accounts created on this device (a digest, never plain text).
+const PASS_KEY = 'gemstone-staff-passwords';
 // Orders saved before the Raw cutting stage used the old five-step numbering.
 const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
 
@@ -143,6 +145,8 @@ const orderSizes = (order) => [...new Set(order.lines.map((l) => lineSize(order,
 // ---------- views ----------
 
 function show(view) {
+  // Orders can only be added after a password sign-in with edit rights.
+  if (view === 'new' && !canEditNow()) return;
   $('#appView').hidden = view !== 'app';
   $('#newView').hidden = view !== 'new';
   document.querySelectorAll('.tab').forEach((tab) => {
@@ -367,6 +371,39 @@ function currentUser() {
   return (localStorage.getItem(LOGIN_KEY) ?? '').trim();
 }
 
+// Small DJB2-style digest so the password is not stored as plain text.
+// This is an on-device check only; the Node app hashes passwords properly.
+function digestPassword(password) {
+  let h = 5381;
+  for (let i = 0; i < password.length; i++) h = ((h << 5) + h + password.charCodeAt(i)) >>> 0;
+  return `d1:${h.toString(16)}`;
+}
+
+function loadPasswords() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PASS_KEY) ?? '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePasswords(passwords) {
+  localStorage.setItem(PASS_KEY, JSON.stringify(passwords));
+}
+
+// First sign-in for a name on this device sets its password. After that the
+// same password is required, so another person cannot use the name.
+function checkPassword(name, password) {
+  const passwords = loadPasswords();
+  if (!(name in passwords)) {
+    passwords[name] = digestPassword(password);
+    savePasswords(passwords);
+    return true;
+  }
+  return passwords[name] === digestPassword(password);
+}
+
 function isOwner() {
   return localStorage.getItem(OWNER_KEY) === '1';
 }
@@ -455,14 +492,19 @@ $('#loginForm').addEventListener('submit', (e) => {
     $('#loginError').textContent = 'Enter your password to sign in.';
     return;
   }
-  rememberName(name.slice(0, 80));
+  const cleanName = name.slice(0, 80);
+  if (!checkPassword(cleanName, password)) {
+    $('#loginError').textContent = 'Wrong password for that name.';
+    return;
+  }
+  rememberName(cleanName);
   if (owner) {
     // The owner is the only one who can approve staff on this device.
     const staff = loadStaff();
-    staff[name.slice(0, 80)] = 'edit';
+    staff[cleanName] = 'edit';
     saveStaff(staff);
   }
-  setSignedIn(name.slice(0, 80), owner);
+  setSignedIn(cleanName, owner);
   $('#loginError').textContent = '';
   e.target.reset();
   applyLogin();
