@@ -384,8 +384,22 @@ function saveStaff(staff) {
   localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
 }
 
+// The owner picks a mode for each name on this device:
+// 'view' (read only) or 'edit' (can create orders and tick stages).
+function staffMode(name) {
+  if (!name) return null;
+  const value = loadStaff()[name];
+  if (value === 'view' || value === 'edit') return value;
+  return value === true ? 'edit' : null;
+}
+
 function isApproved(name) {
-  return Boolean(name) && loadStaff()[name] === true;
+  return Boolean(name) && staffMode(name) !== null;
+}
+
+function canEditNow() {
+  const user = currentUser();
+  return Boolean(user) && (isOwner() || staffMode(user) === 'edit');
 }
 
 function setSignedIn(name, owner) {
@@ -399,7 +413,8 @@ function setSignedIn(name, owner) {
 function rememberName(name) {
   const staff = loadStaff();
   if (!(name in staff)) {
-    staff[name] = false;
+    // Seen on this device, but not allowed in until the owner picks a mode.
+    staff[name] = 'pending';
     saveStaff(staff);
   }
 }
@@ -415,11 +430,14 @@ function applyLogin() {
   $('#newView').hidden = true;
   $('#logoutBtn').hidden = !user;
   $('#ownerBtn').hidden = !owner;
+  // Only the owner and edit-mode staff can add orders.
+  $('#newOrderBtn').hidden = !canEditNow();
   if (user && !approved) {
     $('#pendingNote').textContent = `${user} is signed in but not approved yet.`;
   }
   if (signedIn) {
-    $('#whoNote').textContent = `Signed in as ${user}${owner ? ' · owner' : ''}`;
+    const mode = owner ? 'full access' : staffMode(user) === 'edit' ? 'edit mode' : 'view mode';
+    $('#whoNote').textContent = `Signed in as ${user} · ${mode}`;
   }
 }
 
@@ -441,7 +459,7 @@ $('#loginForm').addEventListener('submit', (e) => {
   if (owner) {
     // The owner is the only one who can approve staff on this device.
     const staff = loadStaff();
-    staff[name.slice(0, 80)] = true;
+    staff[name.slice(0, 80)] = 'edit';
     saveStaff(staff);
   }
   setSignedIn(name.slice(0, 80), owner);
@@ -473,18 +491,26 @@ function renderStaff() {
     return;
   }
   for (const name of names) {
-    const row = el('label', 'check');
-    const box = el('input');
-    box.type = 'checkbox';
-    box.checked = staff[name] === true;
-    box.addEventListener('change', () => {
+    const row = el('div', 'staffRow');
+    row.append(el('span', null, name));
+    const select = el('select', 'modeSelect');
+    for (const [value, label] of [
+      ['pending', 'Not approved'],
+      ['view', 'View'],
+      ['edit', 'Edit'],
+    ]) {
+      const option = el('option', null, label);
+      option.value = value;
+      select.append(option);
+    }
+    select.value = staff[name] === true ? 'edit' : staff[name];
+    select.addEventListener('change', () => {
       const next = loadStaff();
-      if (box.checked) next[name] = true;
-      else delete next[name];
+      next[name] = select.value;
       saveStaff(next);
       applyLogin();
     });
-    row.append(box, el('span', null, name));
+    row.append(select);
     list.append(row);
   }
 }
@@ -608,7 +634,11 @@ function renderOrder(order) {
       : 'Waiting for Cutting';
 
   const actions = card.querySelector('.orderActions');
-  if (!complete) {
+  const canEditOrder = canEditNow();
+  if (!complete && !canEditOrder) {
+    actions.append(el('span', 'muted viewNote', 'View only'));
+  }
+  if (!complete && canEditOrder) {
     const advance = el('button', 'primary', `✓ Mark "${STAGES[order.stage].label}" done`);
     advance.addEventListener('click', async () => {
       const nextStage = STAGES[order.stage];
@@ -636,14 +666,16 @@ function renderOrder(order) {
     actions.append(advance, revert);
   }
 
-  const del = el('button', 'danger', 'Delete');
-  del.addEventListener('click', () => {
-    if (!confirm(`Delete ${order.orderNo} permanently?`)) return;
-    orders = orders.filter((o) => o.id !== order.id);
-    saveOrders(orders);
-    renderOrders();
-  });
-  actions.append(del);
+  if (isOwner()) {
+    const del = el('button', 'danger', 'Delete');
+    del.addEventListener('click', () => {
+      if (!confirm(`Delete ${order.orderNo} permanently?`)) return;
+      orders = orders.filter((o) => o.id !== order.id);
+      saveOrders(orders);
+      renderOrders();
+    });
+    actions.append(del);
+  }
   return card;
 }
 
@@ -665,6 +697,7 @@ function addLineRow(shape = '', size = '', pcs = '') {
 $('#addLineBtn').addEventListener('click', () => addLineRow());
 
 $('#newOrderBtn').addEventListener('click', () => {
+  if (!canEditNow()) return;
   $('#newOrderForm').reset();
   $('#lineRows').replaceChildren();
   addLineRow('', '', '');
@@ -680,6 +713,10 @@ document.querySelectorAll('[data-close]').forEach((btn) =>
 $('#newOrderForm').addEventListener('submit', (e) => {
   e.preventDefault();
   $('#newError').textContent = '';
+  if (!canEditNow()) {
+    $('#newError').textContent = 'Sign in with an account that can edit orders. View-only staff cannot add orders.';
+    return;
+  }
   const form = new FormData(e.target);
   const color = String(form.get('color') ?? '').trim();
   const lines = [...$('#lineRows').children]

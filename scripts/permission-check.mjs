@@ -1,6 +1,6 @@
 // Verifies the owner-granted permission flow against the running local server:
-// a new staff member is view-only, the owner grants mark and create separately,
-// and each grant allows exactly its own action.
+// staff must sign in with a password, start unapproved, and the owner sets
+// their mode: View (read only) or Edit (create orders and mark stages).
 const base = 'http://localhost:3000';
 
 async function call(method, url, { cookie, body } = {}) {
@@ -26,24 +26,26 @@ const created = await call('POST', '/api/users', {
   cookie: owner.cookie,
   body: { username: u, password: 'staff-pass-1' },
 });
-console.log('create staff (no permissions):', created.status);
+console.log('create staff (unapproved):', created.status);
+
+const wrongPass = await call('POST', '/api/login', { body: { username: u, password: 'wrong-pass' } });
+console.log('wrong password refused ->', wrongPass.status);
 
 const staff = await call('POST', '/api/login', { body: { username: u, password: 'staff-pass-1' } });
-console.log('staff login:', staff.status);
+console.log('staff password login:', staff.status);
 
 // New staff are unapproved: the owner must approve the account first.
 const pendingList = await call('GET', '/api/orders', { cookie: staff.cookie });
 console.log('unapproved: list blocked ->', pendingList.status);
-const pendingRow = (await call('GET', '/api/users', { cookie: owner.cookie })).data.users.find(
+const me = (await call('GET', '/api/users', { cookie: owner.cookie })).data.users.find(
   (x) => x.username === u
 );
-const approved = await call('PATCH', `/api/users/${pendingRow.id}`, {
-  cookie: owner.cookie,
-  body: { approved: true },
-});
-console.log('owner approves:', approved.status, '| approved:', approved.data.user?.approved);
-const approvedList = await call('GET', '/api/orders', { cookie: staff.cookie });
-console.log('approved: list allowed ->', approvedList.status);
+
+// View mode: approved, can see orders, cannot create or mark.
+const view = await call('PATCH', `/api/users/${me.id}`, { cookie: owner.cookie, body: { mode: 'view' } });
+console.log('owner sets view mode:', view.status, '| approved:', view.data.user?.approved, '| mode:', view.data.user?.mode);
+const viewList = await call('GET', '/api/orders', { cookie: staff.cookie });
+console.log('view mode: list allowed ->', viewList.status);
 
 const order = await call('POST', '/api/orders', {
   cookie: owner.cookie,
@@ -51,41 +53,34 @@ const order = await call('POST', '/api/orders', {
 });
 const orderId = order.data.order.id;
 
-const viewOnlyCreate = await call('POST', '/api/orders', {
+const viewCreate = await call('POST', '/api/orders', {
   cookie: staff.cookie,
   body: { color: 'Red', lines: [{ shape: 'Pear', size: '5x5', pcs: 1 }] },
 });
-console.log('view-only: create blocked ->', viewOnlyCreate.status);
+console.log('view mode: create blocked ->', viewCreate.status);
 
-const viewOnlyMark = await call('POST', `/api/orders/${orderId}/advance`, {
+const viewMark = await call('POST', `/api/orders/${orderId}/advance`, {
   cookie: staff.cookie,
   body: { pcs: 2, worker: u },
 });
-console.log('view-only: mark blocked  ->', viewOnlyMark.status);
+console.log('view mode: mark blocked  ->', viewMark.status);
 
-const users = await call('GET', '/api/users', { cookie: owner.cookie });
-const me = users.data.users.find((x) => x.username === u);
+// Edit mode: can create orders and mark stages.
+const edit = await call('PATCH', `/api/users/${me.id}`, { cookie: owner.cookie, body: { mode: 'edit' } });
+console.log('owner sets edit mode:', edit.status, '| mode:', edit.data.user?.mode);
 
-const grantMark = await call('PATCH', `/api/users/${me.id}`, { cookie: owner.cookie, body: { canMark: true } });
-console.log('owner grants mark:', grantMark.status, grantMark.data.user);
-
-const markNow = await call('POST', `/api/orders/${orderId}/advance`, {
+const editMark = await call('POST', `/api/orders/${orderId}/advance`, {
   cookie: staff.cookie,
   body: { pcs: 2, worker: u },
 });
-console.log('staff can mark now ->', markNow.status, 'stage', markNow.data.order?.stage);
+console.log('edit mode: staff can mark ->', editMark.status, 'stage', editMark.data.order?.stage);
 
-const createStillBlocked = await call('POST', '/api/orders', {
+const editCreate = await call('POST', '/api/orders', {
   cookie: staff.cookie,
   body: { color: 'Red', lines: [{ shape: 'Pear', size: '5x5', pcs: 1 }] },
 });
-console.log('mark does not allow create ->', createStillBlocked.status);
+console.log('edit mode: staff can create ->', editCreate.status);
 
-const grantCreate = await call('PATCH', `/api/users/${me.id}`, { cookie: owner.cookie, body: { canCreate: true } });
-console.log('owner grants create:', grantCreate.status);
-
-const createNow = await call('POST', '/api/orders', {
-  cookie: staff.cookie,
-  body: { color: 'Red', lines: [{ shape: 'Pear', size: '5x5', pcs: 1 }] },
-});
-console.log('staff can create now ->', createNow.status);
+// Owner can still take the account back to view mode.
+const backToView = await call('PATCH', `/api/users/${me.id}`, { cookie: owner.cookie, body: { mode: 'view' } });
+console.log('owner back to view mode:', backToView.status, '| mode:', backToView.data.user?.mode);

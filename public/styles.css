@@ -282,6 +282,7 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 .staffTable { width: 100%; border-collapse: collapse; margin-bottom: 22px; }
 .staffTable th, .staffTable td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
 .staffTable th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.modeSelect { padding: 6px 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit; font-size: 0.9rem; }
 .addStaff { border-top: 1px solid var(--border); padding-top: 18px; }
 
 .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }

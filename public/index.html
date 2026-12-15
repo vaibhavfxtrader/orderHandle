@@ -101,7 +101,7 @@
       </div>
       <table class="staffTable">
         <thead>
-          <tr><th>Name</th><th>Role</th><th>Approved</th><th>Mark</th><th>Create</th><th></th></tr>
+          <tr><th>Name</th><th>Role</th><th>Mode</th><th></th></tr>
         </thead>
         <tbody id="staffBody"></tbody>
       </table>
@@ -109,9 +109,7 @@
         <h2>Add staff</h2>
         <label>Username <input name="username" required minlength="2" /></label>
         <label>Password <input name="password" type="password" required minlength="6" /></label>
-        <label class="check"><input type="checkbox" name="canMark" /> Can mark stages done</label>
-        <label class="check"><input type="checkbox" name="canCreate" /> Can create new orders</label>
-        <p class="muted">Leave both unticked for view-only staff.</p>
+        <p class="muted">New staff start unapproved. Set their mode in the table: View (read only) or Edit (create orders and mark stages).</p>
         <button type="submit" class="primary">Create staff</button>
         <p class="error" id="staffError" role="alert"></p>
       </form>

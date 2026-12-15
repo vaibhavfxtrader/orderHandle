@@ -65,6 +65,12 @@ globalThis.window = { scrollTo() {} };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};
 
+// This scenario drives the order form directly, so sign in as the owner.
+// (The login flow itself is covered by login.test.js.)
+store.set('gemstone-login-name', 'Owner');
+store.set('gemstone-owner', '1');
+store.set('gemstone-staff-approvals', JSON.stringify({ Owner: 'edit' }));
+
 await import(new URL('../docs/app.js', import.meta.url));
 
 // 1. The markup has the drawer, the button and the preview area.

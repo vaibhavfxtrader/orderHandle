@@ -258,8 +258,7 @@ async function boot() {
   }
   $('#who').hidden = false;
   $('#whoName').textContent =
-    `${user.username} · ${user.role}` +
-    (user.role === 'owner' ? ' · full access' : user.canCreate ? ' · can create' : user.canMark ? ' · can mark' : ' · view only');
+    `${user.username} · ${user.role} · ${user.role === 'owner' ? 'full access' : user.mode === 'edit' ? 'edit mode' : 'view mode'}`;
   $('#newOrderBtn').hidden = !(user.role === 'owner' || user.canUpload);
   $('#permBtn').hidden = user.role !== 'owner';
   show('#appView');
@@ -517,58 +516,38 @@ async function loadStaff() {
       const tr = el('tr');
       tr.append(el('td', null, user.username), el('td', null, user.role));
 
-      // Owner approval: until this is ticked the staff member cannot use the site.
-      const approvedCell = el('td');
+      // Owner chooses one mode per staff member: View (approved, read only)
+      // or Edit (approved, can create orders and mark stages).
+      const modeCell = el('td');
       if (user.role === 'owner') {
-        approvedCell.append(el('span', 'muted', '✓'));
+        modeCell.append(el('span', 'muted', 'Full access'));
       } else {
-        const approve = el('input');
-        approve.type = 'checkbox';
-        approve.checked = user.approved;
-        approve.addEventListener('change', async () => {
-          approve.disabled = true;
+        const select = el('select');
+        select.className = 'modeSelect';
+        for (const [value, label] of [
+          ['pending', 'Not approved'],
+          ['view', 'View'],
+          ['edit', 'Edit'],
+        ]) {
+          const option = el('option', null, label);
+          option.value = value;
+          select.append(option);
+        }
+        select.value = !user.approved ? 'pending' : user.mode;
+        select.addEventListener('change', async () => {
+          select.disabled = true;
           try {
-            await api(`/api/users/${user.id}`, { method: 'PATCH', body: { approved: approve.checked } });
+            const body = select.value === 'pending' ? { approved: false } : { mode: select.value };
+            await api(`/api/users/${user.id}`, { method: 'PATCH', body });
             await loadStaff();
           } catch (err) {
-            approve.checked = !approve.checked;
-            approve.disabled = false;
             $('#staffError').textContent = err.message;
+            select.disabled = false;
           }
         });
-        approvedCell.append(approve);
+        modeCell.append(select);
       }
-      tr.append(approvedCell);
-
-      // Owner has everything; staff get three independent toggles.
-      const permissions = [
-        { key: 'canMark', flag: 'can_mark' },
-        { key: 'canCreate', flag: 'can_upload' },
-      ];
-      for (const permission of permissions) {
-        const cell = el('td');
-        if (user.role === 'owner') {
-          cell.append(el('span', 'muted', '✓'));
-        } else {
-          const toggle = el('input');
-          toggle.type = 'checkbox';
-          toggle.checked = user[permission.key];
-          toggle.disabled = !user.approved;
-          toggle.addEventListener('change', async () => {
-            toggle.disabled = true;
-            try {
-              await api(`/api/users/${user.id}`, { method: 'PATCH', body: { [permission.key]: toggle.checked } });
-            } catch (err) {
-              toggle.checked = !toggle.checked;
-              $('#staffError').textContent = err.message;
-            } finally {
-              toggle.disabled = !user.approved;
-            }
-          });
-          cell.append(toggle);
-        }
-        tr.append(cell);
-      }
+      tr.append(modeCell);
 
       const actionCell = el('td');
       if (user.role !== 'owner') {

@@ -147,6 +147,63 @@ test('new staff are view-only until the owner grants permissions', async () => {
   assert.equal(me.user.canCreate, true);
 });
 
+test('owner sets a staff member to view or edit mode', async () => {
+  const created = await call('POST', '/api/users', {
+    cookie: ownerCookie,
+    body: { username: 'mode1', password: 'mode-pass' },
+  });
+  assert.equal(created.status, 201);
+  const login = await call('POST', '/api/login', { body: { username: 'mode1', password: 'mode-pass' } });
+  assert.equal(login.status, 200);
+  const cookie = login.setCookie.split(';')[0];
+  const id = (await call('GET', '/api/users', { cookie: ownerCookie })).data.users.find(
+    (u) => u.username === 'mode1'
+  ).id;
+
+  // Unapproved: cannot read the list.
+  assert.equal((await call('GET', '/api/orders', { cookie })).status, 403);
+
+  // View mode: approved and read only.
+  const view = await call('PATCH', `/api/users/${id}`, { cookie: ownerCookie, body: { mode: 'view' } });
+  assert.equal(view.status, 200);
+  assert.equal(view.data.user.approved, true);
+  assert.equal(view.data.user.mode, 'view');
+  assert.equal(view.data.user.canMark, false);
+  assert.equal(view.data.user.canCreate, false);
+  assert.equal((await call('GET', '/api/orders', { cookie })).status, 200);
+  const viewCreate = await call('POST', '/api/orders', {
+    cookie,
+    body: { color: 'Red', lines: [{ shape: 'Oval', size: '6x4', pcs: 1 }] },
+  });
+  assert.equal(viewCreate.status, 403);
+
+  // Edit mode: can create and mark.
+  const edit = await call('PATCH', `/api/users/${id}`, { cookie: ownerCookie, body: { mode: 'edit' } });
+  assert.equal(edit.status, 200);
+  assert.equal(edit.data.user.mode, 'edit');
+  assert.equal(edit.data.user.canMark, true);
+  assert.equal(edit.data.user.canCreate, true);
+  const editCreate = await call('POST', '/api/orders', {
+    cookie,
+    body: { color: 'Red', lines: [{ shape: 'Oval', size: '6x4', pcs: 1 }] },
+  });
+  assert.equal(editCreate.status, 201);
+  const mark = await call('POST', `/api/orders/${editCreate.data.order.id}/advance`, {
+    cookie,
+    body: { pcs: 1, worker: 'mode1' },
+  });
+  assert.equal(mark.status, 200);
+
+  // Back to not approved: blocked again.
+  const pending = await call('PATCH', `/api/users/${id}`, { cookie: ownerCookie, body: { approved: false } });
+  assert.equal(pending.status, 200);
+  assert.equal(pending.data.user.approved, false);
+  assert.equal((await call('GET', '/api/orders', { cookie })).status, 403);
+
+  const badMode = await call('PATCH', `/api/users/${id}`, { cookie: ownerCookie, body: { mode: 'boss' } });
+  assert.equal(badMode.status, 400);
+});
+
 test('only the owner can manage staff', async () => {
   const asStaff = await call('GET', '/api/users', { cookie: staffCookie });
   assert.equal(asStaff.status, 403);

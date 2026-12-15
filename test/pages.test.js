@@ -67,12 +67,21 @@ globalThis.window = { scrollTo() {} };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};
 
+// These scenarios drive the order form directly, so sign in as the owner.
+// (The login flow itself is covered by login.test.js.)
+store.set('gemstone-login-name', 'Owner');
+store.set('gemstone-owner', '1');
+store.set('gemstone-staff-approvals', JSON.stringify({ Owner: 'edit' }));
+
 await import(new URL('../docs/app.js', import.meta.url));
 console.log('app.js loaded; html ids all present');
 
 // Rebuild app.js fresh per scenario so each starts with empty storage.
 async function withFreshPage() {
   store.clear();
+  store.set('gemstone-login-name', 'Owner');
+  store.set('gemstone-owner', '1');
+  store.set('gemstone-staff-approvals', JSON.stringify({ Owner: 'edit' }));
   for (const key of [...elements.keys()]) elements.delete(key);
   await import(`${new URL('../docs/app.js', import.meta.url)}?reset=${Math.random()}`);
   return {

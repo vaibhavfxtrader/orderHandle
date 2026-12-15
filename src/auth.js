@@ -118,6 +118,8 @@ export function publicUser(user) {
     username: user.username,
     role: user.role,
     approved: isApproved(user),
+    // One simple mode for the owner to choose in the staff table.
+    mode: user.role === 'owner' ? 'edit' : canMark(user) || canCreate(user) ? 'edit' : 'view',
     canMark: canMark(user),
     canEdit: canEdit(user),
     canCreate: canCreate(user),

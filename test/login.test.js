@@ -103,31 +103,56 @@ assert.equal(getEl('#appView').hidden, false, 'owner opens the orders');
 assert.equal(getEl('#ownerBtn').hidden, false, 'owner sees the staff button');
 console.log('owner sign in opens the orders');
 
-// The owner approves Ravi using the staff checkbox in the menu.
+// The owner sets Ravi's mode in the staff menu: View, Edit or Not approved.
 getEl('#ownerBtn').handlers.click();
 assert.equal(getEl('#staffMenu').hidden, false, 'staff menu opens for the owner');
 const staffList = getEl('#staffList');
 const raviRow = staffList.children.find((row) => row.children.some((c) => c.textContent === 'Ravi'));
-const raviBox = raviRow?.children?.[0];
-assert.ok(raviBox, 'Ravi appears in the staff list');
-assert.equal(raviBox.checked, false, 'Ravi starts unapproved');
-raviBox.checked = true;
-raviBox.handlers.change();
-assert.equal(JSON.parse(store.get('gemstone-staff-approvals')).Ravi, true, 'approval saved on device');
-console.log('owner approves a staff member');
+const modeSelect = raviRow?.children?.[1];
+assert.ok(modeSelect, 'Ravi appears in the staff list with a mode selector');
+assert.equal(modeSelect.value, 'pending', 'a new name starts not approved');
+const options = modeSelect.children.map((o) => o.value);
+assert.deepEqual(options, ['pending', 'view', 'edit'], 'pending, view and edit are the choices');
+modeSelect.value = 'view';
+modeSelect.handlers.change();
+assert.equal(JSON.parse(store.get('gemstone-staff-approvals')).Ravi, 'view', 'view mode saved on device');
+console.log('owner sets a staff member to view mode');
 getEl('#logoutBtn').handlers.click();
 
-// 5. Now the approved staff member signs in: orders open.
+// 5. Now the approved staff member signs in: orders open, but view mode cannot edit.
 globalThis.FormData = class {
   get(n) { return n === 'username' ? 'Ravi' : n === 'password' ? 'ravi-pass' : null; }
 };
 getEl('#loginForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
 assert.equal(getEl('#appView').hidden, false, 'approved staff open the orders');
+assert.equal(getEl('#newOrderBtn').hidden, true, 'view-mode staff do not get the new order button');
 assert.equal(getEl('#pendingView').hidden, true, 'no waiting screen for approved staff');
 assert.equal(getEl('#loginView').hidden, true, 'login hidden after sign in');
 assert.equal(getEl('#logoutBtn').hidden, false, 'sign out shown after sign in');
 assert.equal(getEl('#ownerBtn').hidden, true, 'staff do not see the staff button');
-console.log('approved staff sign in opens the orders');
+assert.match(getEl('#whoNote').textContent, /view mode/);
+console.log('approved view-mode staff sign in opens the orders read-only');
+
+// 5b. The owner switches Ravi to edit mode: now adding orders is allowed.
+getEl('#logoutBtn').handlers.click();
+globalThis.FormData = class {
+  get(n) { return n === 'username' ? 'Owner' : n === 'password' ? 'owner-pass' : n === 'isOwner' ? 'on' : null; }
+};
+getEl('#loginForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
+const editSelect = getEl('#staffList').children
+  .find((row) => row.children.some((c) => c.textContent === 'Ravi'))
+  .children[1];
+editSelect.value = 'edit';
+editSelect.handlers.change();
+assert.equal(JSON.parse(store.get('gemstone-staff-approvals')).Ravi, 'edit', 'edit mode saved on device');
+getEl('#logoutBtn').handlers.click();
+globalThis.FormData = class {
+  get(n) { return n === 'username' ? 'Ravi' : n === 'password' ? 'ravi-pass' : null; }
+};
+getEl('#loginForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
+assert.equal(getEl('#newOrderBtn').hidden, false, 'edit-mode staff get the new order button');
+assert.match(getEl('#whoNote').textContent, /edit mode/);
+console.log('edit-mode staff can add orders');
 
 // 6. Signing out returns to the login screen and forgets the name.
 getEl('#logoutBtn').handlers.click();

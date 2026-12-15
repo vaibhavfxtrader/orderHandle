@@ -39,11 +39,12 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 
 ## Roles (Node app)
 
-- **Owner** — full access: creates orders, marks and unticks stages, deletes orders, manages staff, and grants or revokes each staff permission.
-- **Staff (new)** — can sign in with their password, but sees only a waiting screen until the owner ticks **Approved** for them in Staff & permissions. After approval they start **view only**.
-- The owner ticks these permissions on for each staff member:
-  - **Mark** — can tick the next stage done, with pcs count and worker name.
-  - **Create** — can create new orders.
+- **Owner** — full access: creates orders, marks and unticks stages, deletes orders, manages staff, and picks each staff member's mode.
+- **Staff (new)** — sign in with username + password, but see only a waiting screen until the owner sets their mode. No order can be added without signing in first.
+- The owner picks one **Mode** for each staff member in Staff & permissions:
+  - **Not approved** — cannot use the site yet.
+  - **View** — can see the shared order list, read only.
+  - **Edit** — can create new orders and tick/untick stages (with pcs count and worker name).
 
 ## Running it
 
