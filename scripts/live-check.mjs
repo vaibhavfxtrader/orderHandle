@@ -1,4 +1,4 @@
-// Confirms the live GitHub Pages site serves the sign-in screen and the
+﻿// Confirms the live GitHub Pages site serves the sign-in screen and the
 // order features the repo now has.
 const base = 'https://vaibhavfxtrader.github.io/orderHandle/';
 const t = Date.now();

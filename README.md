@@ -32,7 +32,7 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 
 | | Live site (`docs/`) | Node app |
 |---|---|---|
-| Sign-in | name + password, owner approval on the device | username + password |
+| Sign-in | email + password, owner approves on the device | email + password |
 | Staff permissions | on that device: owner approves names | owner approves and grants each one |
 | Shared order list | no — per browser | yes |
 | Needs a server | no | yes |
@@ -51,12 +51,17 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 Needs Node 18 or newer. There are no npm dependencies to install.
 
 ```powershell
-# first run only: create the owner account
-$env:OWNER_PASS="choose-a-password"          # optionally $env:OWNER_USER="owner"
+# first run only: create the owner account (email + password)
+$env:OWNER_USER="vaibhavaiwebsite@gmail.com"   # optional, this is the default
+$env:OWNER_PASS="admin123@Ji"                  # optional, this is the default
 npm run seed
 
 npm start                                     # http://localhost:3000
 ```
+
+Everyone signs in with an **email and password**. The owner account is
+`vaibhavaiwebsite@gmail.com`; any other email that signs in starts as staff and
+waits for the owner to approve it and pick a mode.
 
 The owner is seeded before the server starts, because the data file is read once
 at startup. Data lives in `data.json` in the project folder — or in `$DATA_DIR`

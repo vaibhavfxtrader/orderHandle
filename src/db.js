@@ -87,12 +87,17 @@ export function nowIso() {
   return new Date().toISOString();
 }
 
-// Creates the owner account from OWNER_USER / OWNER_PASS when the database has
+// The owner signs in with their email. These defaults are the live owner
+// account; OWNER_USER / OWNER_PASS can still override them on a host.
+export const OWNER_EMAIL = (process.env.OWNER_USER ?? 'vaibhavaiwebsite@gmail.com').trim();
+export const OWNER_DEFAULT_PASS = process.env.OWNER_PASS ?? 'admin123@Ji';
+
+// Creates the owner account from the owner email/password when the database has
 // no owner yet. Safe to call on every boot: it does nothing once one exists.
 export function ensureOwner() {
   if (db.users.some((u) => u.role === 'owner')) return false;
-  const username = (process.env.OWNER_USER ?? 'owner').trim();
-  const password = process.env.OWNER_PASS ?? '';
+  const username = OWNER_EMAIL;
+  const password = OWNER_DEFAULT_PASS;
   if (password.length < 6) return false;
   db.users.push({
     id: nextId('users'),

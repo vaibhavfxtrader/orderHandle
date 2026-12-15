@@ -1,5 +1,5 @@
-// Drives the pcs dialog the way the live page does: click "Mark done", fill
-// the count, confirm — and checks the count lands in the saved order.
+﻿// Drives the pcs dialog the way the live page does: click "Mark done", fill
+// the count, confirm â€” and checks the count lands in the saved order.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -62,9 +62,9 @@ globalThis.alert = () => {};
 
 // This scenario drives the order form and stage dialog directly, so sign in
 // as the owner. (The login flow itself is covered by login.test.js.)
-store.set('gemstone-login-name', 'Owner');
+store.set('gemstone-login-name', 'vaibhavaiwebsite@gmail.com');
 store.set('gemstone-owner', '1');
-store.set('gemstone-staff-approvals', JSON.stringify({ Owner: 'edit' }));
+store.set('gemstone-staff-approvals', JSON.stringify({ 'vaibhavaiwebsite@gmail.com': 'edit' }));
 
 await import(new URL('../docs/app.js', import.meta.url));
 

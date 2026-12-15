@@ -22,11 +22,10 @@
   <main>
     <section id="loginView" class="view card narrow" hidden>
       <h1>Sign in</h1>
-      <p class="muted">Sign in with your name and password. Staff must be approved by the owner on this device before they can open the orders.</p>
+      <p class="muted">Sign in with your email and password. New staff must be approved by the owner before they can open the orders.</p>
       <form id="loginForm">
-        <label>Your name * <input name="username" required maxlength="80" autocomplete="username" placeholder="e.g. Ravi" /></label>
+        <label>Email * <input name="username" type="email" required maxlength="120" autocomplete="username" placeholder="you@example.com" /></label>
         <label>Password * <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" /></label>
-        <label class="check"><input type="checkbox" name="isOwner" /> I am the owner</label>
         <p class="error" id="loginError" role="alert"></p>
         <button type="submit" class="primary">Sign in</button>
       </form>
@@ -35,7 +34,7 @@
     <section id="pendingView" class="view card narrow" hidden>
       <h1>Waiting for owner approval</h1>
       <p class="muted" id="pendingNote"></p>
-      <p class="muted">Ask the owner to sign in on this device and approve this name.</p>
+      <p class="muted">The owner will approve your account after signing in. Then sign in again.</p>
       <button type="button" class="ghost" id="pendingLogoutBtn">Sign out</button>
     </section>
 

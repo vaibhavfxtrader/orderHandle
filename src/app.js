@@ -237,7 +237,7 @@ route('POST', '/api/login', ({ req, res, body }) => {
   const password = String(body?.password ?? '');
   const user = db.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
   if (!user || !verifyPassword(password, user.password_hash)) {
-    return sendJson(res, 401, { error: 'Wrong username or password.' });
+    return sendJson(res, 401, { error: 'Wrong email or password.' });
   }
   const { token, maxAgeSeconds } = createSession(user.id);
   sendJson(res, 200, { user: publicUser(user) }, {
@@ -265,10 +265,10 @@ route('GET', '/api/users', requireOwner, ({ res }) => {
 route('POST', '/api/users', requireOwner, ({ res, body }) => {
   const username = String(body?.username ?? '').trim();
   const password = String(body?.password ?? '');
-  if (username.length < 2) throw new HttpError(400, 'Username must be at least 2 characters.');
+  if (username.length < 2) throw new HttpError(400, 'Email must be at least 2 characters.');
   if (password.length < 6) throw new HttpError(400, 'Password must be at least 6 characters.');
   if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
-    throw new HttpError(409, 'That username is taken.');
+    throw new HttpError(409, 'That email is already registered.');
   }
   db.users.push({
     id: nextId('users'),

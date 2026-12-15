@@ -14,6 +14,10 @@ const STAFF_KEY = 'gemstone-staff-approvals';
 const OWNER_KEY = 'gemstone-owner';
 // Passwords for accounts created on this device (a digest, never plain text).
 const PASS_KEY = 'gemstone-staff-passwords';
+// The owner's fixed account for the static Pages build. Signing in with these
+// credentials gives the owner role; everyone else is staff until approved.
+const OWNER_EMAIL = 'vaibhavaiwebsite@gmail.com';
+const OWNER_PASSWORD = 'admin123@Ji';
 // Orders saved before the Raw cutting stage used the old five-step numbering.
 const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
 
@@ -392,21 +396,25 @@ function savePasswords(passwords) {
   localStorage.setItem(PASS_KEY, JSON.stringify(passwords));
 }
 
-// First sign-in for a name on this device sets its password. After that the
-// same password is required, so another person cannot use the name.
-function checkPassword(name, password) {
+// First sign-in for an email on this device sets its password. After that the
+// same password is required, so another person cannot use the email.
+function checkPassword(email, password) {
   const passwords = loadPasswords();
-  if (!(name in passwords)) {
-    passwords[name] = digestPassword(password);
+  if (!(email in passwords)) {
+    passwords[email] = digestPassword(password);
     savePasswords(passwords);
     return true;
   }
-  return passwords[name] === digestPassword(password);
+  return passwords[email] === digestPassword(password);
 }
 
 function isOwner() {
   return localStorage.getItem(OWNER_KEY) === '1';
 }
+
+// Any email typed in is matched without case or surrounding spaces.
+const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
+const isOwnerEmail = (email) => normalizeEmail(email) === OWNER_EMAIL; 
 
 function loadStaff() {
   try {
@@ -473,38 +481,46 @@ function applyLogin() {
     $('#pendingNote').textContent = `${user} is signed in but not approved yet.`;
   }
   if (signedIn) {
-    const mode = owner ? 'full access' : staffMode(user) === 'edit' ? 'edit mode' : 'view mode';
-    $('#whoNote').textContent = `Signed in as ${user} · ${mode}`;
+    const mode = owner ? 'owner · full access' : staffMode(user) === 'edit' ? 'edit mode' : 'view mode';
+    $('#whoNote').textContent = `${user} · ${mode}`;
   }
 }
 
 $('#loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
-  const name = String(form.get('username') ?? '').trim();
+  const email = normalizeEmail(form.get('username'));
   const password = String(form.get('password') ?? '');
-  const owner = form.get('isOwner') === 'on';
-  if (!name) {
-    $('#loginError').textContent = 'Enter your name to sign in.';
+  if (!email) {
+    $('#loginError').textContent = 'Enter your email to sign in.';
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    $('#loginError').textContent = 'Enter a valid email address.';
     return;
   }
   if (!password) {
     $('#loginError').textContent = 'Enter your password to sign in.';
     return;
   }
-  const cleanName = name.slice(0, 80);
-  if (!checkPassword(cleanName, password)) {
-    $('#loginError').textContent = 'Wrong password for that name.';
-    return;
-  }
-  rememberName(cleanName);
+  // The owner is recognised by their own email + password; there is no box to tick.
+  const owner = isOwnerEmail(email);
   if (owner) {
-    // The owner is the only one who can approve staff on this device.
+    if (password !== OWNER_PASSWORD) {
+      $('#loginError').textContent = 'Wrong email or password.';
+      return;
+    }
     const staff = loadStaff();
-    staff[cleanName] = 'edit';
+    staff[email] = 'edit';
     saveStaff(staff);
+  } else {
+    if (!checkPassword(email, password)) {
+      $('#loginError').textContent = 'Wrong email or password.';
+      return;
+    }
+    rememberName(email);
   }
-  setSignedIn(cleanName, owner);
+  setSignedIn(email, owner);
   $('#loginError').textContent = '';
   e.target.reset();
   applyLogin();
@@ -527,9 +543,12 @@ function renderStaff() {
   const list = $('#staffList');
   list.replaceChildren();
   const staff = loadStaff();
-  const names = Object.keys(staff).sort((a, b) => a.localeCompare(b));
+  // The owner always has full access, so only staff emails are listed.
+  const names = Object.keys(staff)
+    .filter((name) => !isOwnerEmail(name))
+    .sort((a, b) => a.localeCompare(b));
   if (names.length === 0) {
-    list.append(el('p', 'muted', 'No one has signed in on this device yet.'));
+    list.append(el('p', 'muted', 'No staff have signed in on this device yet.'));
     return;
   }
   for (const name of names) {

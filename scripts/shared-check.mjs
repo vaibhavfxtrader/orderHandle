@@ -1,4 +1,4 @@
-// Checks the shared-list requirement against the running server: two separate
+﻿// Checks the shared-list requirement against the running server: two separate
 // accounts see the same orders, each sees who made what and when, and they can
 // work on each other's orders.
 const base = 'http://localhost:3000';
@@ -16,7 +16,7 @@ async function call(method, url, { cookie, body } = {}) {
   };
 }
 
-const owner = await call('POST', '/api/login', { body: { username: 'owner', password: 'admin-1234' } });
+const owner = await call('POST', '/api/login', { body: { username: 'vaibhavaiwebsite@gmail.com', password: 'admin123@Ji' } });
 console.log('owner password login:', owner.status);
 
 // Second account: staff with mark + create, the way the owner would grant it.
@@ -69,4 +69,4 @@ console.log('staff marks the next stage:', staffMarks.status, '-> stage', staffM
 
 const finalView = await call('GET', '/api/orders', { cookie: owner.cookie });
 const final = finalView.data.orders.find((o) => o.id === id);
-console.log('full history:', final.events.map((e) => `${e.stage}:${e.worker}`).join(' → '));
+console.log('full history:', final.events.map((e) => `${e.stage}:${e.worker}`).join(' â†’ '));

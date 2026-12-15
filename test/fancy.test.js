@@ -1,4 +1,4 @@
-// Checks the fancy-shape drawer in the GitHub Pages build: the canvas wiring,
+﻿// Checks the fancy-shape drawer in the GitHub Pages build: the canvas wiring,
 // that a drawing is saved onto the order line with its own size, and that a
 // sketch with no strokes is treated as "no drawing".
 import fs from 'node:fs';
@@ -67,9 +67,9 @@ globalThis.alert = () => {};
 
 // This scenario drives the order form directly, so sign in as the owner.
 // (The login flow itself is covered by login.test.js.)
-store.set('gemstone-login-name', 'Owner');
+store.set('gemstone-login-name', 'vaibhavaiwebsite@gmail.com');
 store.set('gemstone-owner', '1');
-store.set('gemstone-staff-approvals', JSON.stringify({ Owner: 'edit' }));
+store.set('gemstone-staff-approvals', JSON.stringify({ 'vaibhavaiwebsite@gmail.com': 'edit' }));
 
 await import(new URL('../docs/app.js', import.meta.url));
 

@@ -13,8 +13,8 @@
         { "key": "NODE_VERSION", "value": "20.11.1" },
         { "key": "COOKIE_SECURE", "value": "1" },
         { "key": "DATA_DIR", "value": "/var/data" },
-        { "key": "OWNER_USER", "value": "owner", "sync": false },
-        { "key": "OWNER_PASS", "generateValue": true, "sync": false }
+        { "key": "OWNER_USER", "value": "vaibhavaiwebsite@gmail.com", "sync": false },
+        { "key": "OWNER_PASS", "value": "admin123@Ji", "sync": false }
       ],
       "disk": {
         "name": "gemstone-data",

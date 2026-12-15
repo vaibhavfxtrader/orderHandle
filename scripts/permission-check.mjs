@@ -1,4 +1,4 @@
-// Verifies the owner-granted permission flow against the running local server:
+﻿// Verifies the owner-granted permission flow against the running local server:
 // staff must sign in with a password, start unapproved, and the owner sets
 // their mode: View (read only) or Edit (create orders and mark stages).
 const base = 'http://localhost:3000';
@@ -14,7 +14,7 @@ async function call(method, url, { cookie, body } = {}) {
 }
 
 const owner = await call('POST', '/api/login', {
-  body: { username: 'owner', password: 'admin-1234' },
+  body: { username: 'vaibhavaiwebsite@gmail.com', password: 'admin123@Ji' },
 });
 if (owner.status !== 200) {
   console.error('owner login failed', owner.status, owner.data);
