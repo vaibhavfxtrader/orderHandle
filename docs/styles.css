@@ -160,6 +160,12 @@ label.check input { width: auto; margin: 0; }
 #staffMenu .sheet-panel { position: static; width: min(420px, 100%); max-height: 80vh; overflow-y: auto; border-radius: var(--radius); padding: 18px; display: grid; gap: 10px; }
 #staffList label.check { margin-bottom: 4px; }
 
+/* Staff approval rows: name on the left, mode selector on the right. */
+.staffRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.staffRow:last-child { border-bottom: none; }
+.staffRow > span { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.modeSelect { padding: 7px 9px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit; font-size: 0.9rem; }
+
 .orders { display: grid; gap: 14px; }
 
 .orderCard {
@@ -395,6 +401,15 @@ label.check input { width: auto; margin: 0; }
 /* Bottom bar and sheet exist only on phones. */
 .tabbar, .sheet { display: none; }
 
+/* ================= tablets ================= */
+@media (max-width: 1024px) and (width > 760px) {
+  main { padding: 20px 24px 36px; }
+  .orders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orderCard { display: flex; flex-direction: column; }
+  /* Keep the action row at the bottom so cards in a row line up. */
+  .orderActions { margin-top: auto; padding-top: 12px; }
+}
+
 /* ================= phones ================= */
 @media (max-width: 760px) {
   body {
@@ -544,6 +559,13 @@ label.check input { width: auto; margin: 0; }
     color: var(--text);
   }
   .sheet-close { width: 100%; }
+
+  /* Staff approval panel: rows fill the bottom sheet comfortably. */
+  .modeSelect { flex: 0 0 auto; min-height: 40px; font-size: 16px; }
+
+  /* Long emails and customer names must not widen the page. */
+  .orderName, .meta, .notes, .tagList .tag { overflow-wrap: anywhere; }
+  .topbar { padding-top: max(10px, env(safe-area-inset-top)); }
 }
 
 @media (max-width: 360px) {
@@ -551,4 +573,17 @@ label.check input { width: auto; margin: 0; }
   .stageTrack .tick { width: 24px; height: 24px; }
   .stageTrack::before { top: 12px; }
   .brand { font-size: 0.92rem; }
+  main { padding: 12px 10px 8px; }
+  .card, .orderCard { padding: 12px; }
+  .orderHead { flex-wrap: wrap; }
+  .badge { font-size: 0.72rem; padding: 3px 9px; }
+  .tagList { gap: 6px; }
+  .tagList .tag { font-size: 0.78rem; padding: 4px 8px; }
+  .pcsRow { grid-template-columns: 46px 1fr 46px; }
+  .filters input, .filters select { padding: 10px 11px; }
+}
+
+/* Wide desktops: keep the list comfortable to scan. */
+@media (width > 1279px) {
+  main { max-width: 1100px; }
 }

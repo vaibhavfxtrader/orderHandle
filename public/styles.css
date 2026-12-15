@@ -287,6 +287,14 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
 
 .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
 
+/* ================= tablets ================= */
+@media (max-width: 1024px) and (width > 760px) {
+  main { padding: 20px 24px 36px; }
+  .orders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orderCard { display: flex; flex-direction: column; }
+  .orderActions { margin-top: auto; padding-top: 12px; }
+}
+
 @media (max-width: 760px) {
   .topbar { padding: 10px 14px; }
   .brand { font-size: 1rem; }
@@ -336,6 +344,16 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   .orderActions button.ghost, .orderActions button.danger { min-height: 42px; }
 
   .staffTable th:last-child, .staffTable td:last-child { text-align: right; }
+
+  /* Staff table on phones: drop the Role column text weight and let emails wrap. */
+  .staffTable { font-size: 0.85rem; }
+  .staffTable th, .staffTable td { padding: 8px 6px; }
+  .staffTable td:first-child { overflow-wrap: anywhere; max-width: 42vw; }
+  .modeSelect { min-height: 40px; font-size: 16px; }
+
+  /* Long emails and customer names must not widen the page. */
+  .orderName, .meta, .notes, .tagList .tag { overflow-wrap: anywhere; }
+  .topbar { padding-top: max(10px, env(safe-area-inset-top)); }
 }
 
 @media (max-width: 360px) {
@@ -343,6 +361,20 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   .stageTrack .tick { width: 24px; height: 24px; }
   .stageTrack::before { top: 12px; }
   .brand { font-size: 0.92rem; }
+  main { padding: 12px 10px 8px; }
+  .card, .orderCard { padding: 12px; }
+  .orderHead { flex-wrap: wrap; }
+  .badge { font-size: 0.72rem; padding: 3px 9px; }
+  .tagList { gap: 6px; }
+  .tagList .tag { font-size: 0.78rem; padding: 4px 8px; }
+  .pcsRow { grid-template-columns: 46px 1fr 46px; }
+  .actions { flex-direction: column; }
+  .actions button { width: 100%; }
+}
+
+/* Wide desktops: keep the list comfortable to scan. */
+@media (width > 1279px) {
+  main { max-width: 1100px; }
 }
 
 .stageTrack .tickWorker {
