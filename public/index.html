@@ -101,7 +101,7 @@
       </div>
       <table class="staffTable">
         <thead>
-          <tr><th>Name</th><th>Role</th><th>Mode</th><th></th></tr>
+          <tr><th>Email</th><th>Role</th><th>Approved</th><th>Mark stages</th><th>Create orders</th><th></th></tr>
         </thead>
         <tbody id="staffBody"></tbody>
       </table>
@@ -109,7 +109,7 @@
         <h2>Add staff</h2>
         <label>Email <input name="username" type="email" required minlength="2" /></label>
         <label>Password <input name="password" type="password" required minlength="6" /></label>
-        <p class="muted">New staff start unapproved. Set their mode in the table: View (read only) or Edit (create orders and mark stages).</p>
+        <p class="muted">New staff start unapproved. Approve them, then grant Mark stages and Create orders separately. Staff without Create orders can still mark stages if Mark stages is enabled.</p>
         <button type="submit" class="primary">Create staff</button>
         <p class="error" id="staffError" role="alert"></p>
       </form>

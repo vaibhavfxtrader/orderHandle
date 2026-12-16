@@ -346,9 +346,10 @@ legend { color: var(--muted); font-size: 0.9rem; padding: 0 6px; }
   .staffTable th:last-child, .staffTable td:last-child { text-align: right; }
 
   /* Staff table on phones: drop the Role column text weight and let emails wrap. */
-  .staffTable { font-size: 0.85rem; }
+  .staffTable { display: block; overflow-x: auto; font-size: 0.85rem; }
   .staffTable th, .staffTable td { padding: 8px 6px; }
   .staffTable td:first-child { overflow-wrap: anywhere; max-width: 42vw; }
+  .staffTable input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
   .modeSelect { min-height: 40px; font-size: 16px; }
 
   /* Long emails and customer names must not widen the page. */

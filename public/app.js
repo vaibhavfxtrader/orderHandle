@@ -258,7 +258,7 @@ async function boot() {
   }
   $('#who').hidden = false;
   $('#whoName').textContent =
-    `${user.username} · ${user.role} · ${user.role === 'owner' ? 'full access' : user.mode === 'edit' ? 'edit mode' : 'view mode'}`;
+    `${user.username} · ${user.role} · ${user.role === 'owner' ? 'full access' : user.canMark ? 'can mark' : 'view only'}`;
   $('#newOrderBtn').hidden = !(user.role === 'owner' || user.canUpload);
   $('#permBtn').hidden = user.role !== 'owner';
   show('#appView');
@@ -325,7 +325,7 @@ function renderOrders() {
 function renderOrder(order) {
   const card = $('#orderCardTpl').content.firstElementChild.cloneNode(true);
   const canMark = state.user?.role === 'owner' || state.user?.canMark;
-  const canUpload = canMark || state.user?.canUpload;
+  const canUpload = state.user?.role === 'owner' || state.user?.canCreate;
   const isOwner = state.user?.role === 'owner';
   const complete = order.stage >= STAGES.length;
 
@@ -516,38 +516,38 @@ async function loadStaff() {
       const tr = el('tr');
       tr.append(el('td', null, user.username), el('td', null, user.role));
 
-      // Owner chooses one mode per staff member: View (approved, read only)
-      // or Edit (approved, can create orders and mark stages).
-      const modeCell = el('td');
-      if (user.role === 'owner') {
-        modeCell.append(el('span', 'muted', 'Full access'));
-      } else {
-        const select = el('select');
-        select.className = 'modeSelect';
-        for (const [value, label] of [
-          ['pending', 'Not approved'],
-          ['view', 'View'],
-          ['edit', 'Edit'],
-        ]) {
-          const option = el('option', null, label);
-          option.value = value;
-          select.append(option);
+      for (const permission of [
+        { key: 'approved', label: 'Approved' },
+        { key: 'canMark', label: 'Mark stages' },
+        { key: 'canCreate', label: 'Create orders' },
+      ]) {
+        const cell = el('td');
+        if (user.role === 'owner') {
+          cell.append(el('span', 'muted', '✓'));
+        } else {
+          const toggle = el('input');
+          toggle.type = 'checkbox';
+          toggle.setAttribute('aria-label', `${permission.label} for ${user.username}`);
+          toggle.checked = permission.key === 'approved' ? user.approved : user[permission.key];
+          toggle.disabled = permission.key !== 'approved' && !user.approved;
+          toggle.addEventListener('change', async () => {
+            toggle.disabled = true;
+            try {
+              await api(`/api/users/${user.id}`, {
+                method: 'PATCH',
+                body: { [permission.key]: toggle.checked },
+              });
+              await loadStaff();
+            } catch (err) {
+              toggle.checked = !toggle.checked;
+              toggle.disabled = false;
+              $('#staffError').textContent = err.message;
+            }
+          });
+          cell.append(toggle);
         }
-        select.value = !user.approved ? 'pending' : user.mode;
-        select.addEventListener('change', async () => {
-          select.disabled = true;
-          try {
-            const body = select.value === 'pending' ? { approved: false } : { mode: select.value };
-            await api(`/api/users/${user.id}`, { method: 'PATCH', body });
-            await loadStaff();
-          } catch (err) {
-            $('#staffError').textContent = err.message;
-            select.disabled = false;
-          }
-        });
-        modeCell.append(select);
+        tr.append(cell);
       }
-      tr.append(modeCell);
 
       const actionCell = el('td');
       if (user.role !== 'owner') {

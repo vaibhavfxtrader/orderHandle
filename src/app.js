@@ -286,8 +286,7 @@ route('POST', '/api/users', requireOwner, ({ res, body }) => {
   sendJson(res, 201, { ok: true });
 });
 
-// Grant or revoke a staff member's permissions. The owner sets one mode:
-// 'view' (approved, read only) or 'edit' (approved, can create and mark).
+// The owner approves staff and grants create and mark permissions independently.
 route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
   const id = Number(params.id);
   const target = db.users.find((u) => u.id === id);
@@ -295,13 +294,6 @@ route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
   if (target.role === 'owner') throw new HttpError(400, 'The owner already has every permission.');
 
   const updates = [];
-  if (body?.mode !== undefined) {
-    if (!['view', 'edit'].includes(body.mode)) {
-      throw new HttpError(400, "Mode must be 'view' or 'edit'.");
-    }
-    const edit = body.mode === 'edit';
-    updates.push(['approved', true], ['can_mark', edit], ['can_upload', edit]);
-  }
   if (body?.approved !== undefined) updates.push(['approved', !!body.approved]);
   if (body?.canMark !== undefined) updates.push(['can_mark', !!body.canMark]);
   if (body?.canCreate !== undefined) updates.push(['can_upload', !!body.canCreate]);
