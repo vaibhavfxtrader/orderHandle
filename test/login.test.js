@@ -70,7 +70,12 @@ function getEl(sel) {
   return elements.get(sel);
 }
 
-globalThis.document = { querySelector: getEl, querySelectorAll: () => [], createElement: makeEl };
+globalThis.document = {
+  body: { classList: { toggle() {} } },
+  querySelector: getEl,
+  querySelectorAll: () => [],
+  createElement: makeEl,
+};
 const store = new Map();
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),

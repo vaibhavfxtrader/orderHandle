@@ -412,16 +412,31 @@ label.check input { width: auto; margin: 0; }
 
 /* ================= phones ================= */
 @media (max-width: 760px) {
-  body {
-    /* Room for the fixed bottom bar so it never covers the last order. */
-    padding-bottom: calc(72px + var(--safe-bottom));
-  }
+  body { padding-bottom: 16px; }
+  body.signed-in { padding-bottom: calc(74px + var(--safe-bottom)); }
 
-  .topbar { padding: 10px 14px; }
+  .topbar { align-items: flex-start; flex-wrap: wrap; gap: 6px 10px; padding: 10px 14px; }
   .brand { font-size: 1rem; }
-  .who { font-size: 0.78rem; max-width: 55%; }
+  .who { flex: 1 1 100%; justify-content: space-between; gap: 6px; max-width: none; text-align: left; font-size: 0.78rem; }
+  #whoNote { min-width: 0; overflow-wrap: anywhere; }
 
-  main { padding: 16px 14px 8px; }
+  main { width: 100%; padding: 14px 12px 8px; }
+  #appView { min-width: 0; }
+  .page-head { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .page-sub { font-size: 0.78rem; }
+  .orderCard { min-width: 0; overflow: hidden; }
+  .meta { overflow-wrap: anywhere; }
+  .tagList { min-width: 0; }
+  .tagList .tag { max-width: 100%; overflow-wrap: anywhere; }
+  .stageTrack { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
+  .stageTrack::before { display: none; }
+  .stageTrack li { min-width: 0; font-size: 0.68rem; }
+  .stageTrack li > span:not(.tick):not(.tickPcs):not(.tickWorker) { display: block; overflow-wrap: anywhere; }
+  .stageTrack .tick { width: 28px; height: 28px; }
+  .stageTrack .tickPcs { font-size: 0.62rem; }
+  .stageTrack .tickWorker { font-size: 0.58rem; }
+  .tabbar { display: none; }
+  body.signed-in .tabbar { display: grid; }
   .card { padding: 16px; border-radius: var(--radius); }
 
   h1 { font-size: 1.35rem; }
@@ -481,7 +496,7 @@ label.check input { width: auto; margin: 0; }
   .orderActions button.ghost, .orderActions button.danger { min-height: 42px; }
 
   /* ---- bottom tab bar ---- */
-  .tabbar {
+  body.signed-in .tabbar {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     position: fixed;

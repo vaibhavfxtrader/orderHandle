@@ -46,6 +46,7 @@ function getEl(sel) {
 }
 
 globalThis.document = {
+  body: { classList: { toggle() {} } },
   querySelector: getEl,
   querySelectorAll: () => [],
   createElement: makeEl,

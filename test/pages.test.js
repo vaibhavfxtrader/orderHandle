@@ -41,6 +41,7 @@ function makeEl(tag = 'div') {
 
 const elements = new Map();
 globalThis.document = {
+  body: { classList: { toggle() {} } },
   querySelector(sel) {
     if (!elements.has(sel)) {
       const node = makeEl();

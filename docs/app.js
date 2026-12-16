@@ -469,6 +469,7 @@ function applyLogin() {
   const owner = Boolean(user) && isOwner();
   const approved = owner || isApproved(user);
   const signedIn = Boolean(user) && approved;
+  document.body.classList.toggle('signed-in', signedIn);
   $('#loginView').hidden = Boolean(user);
   $('#pendingView').hidden = !(user && !approved);
   $('#appView').hidden = !signedIn;

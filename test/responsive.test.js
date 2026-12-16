@@ -19,7 +19,7 @@ const checks = {
   'viewport-fit for notched phones': () => assert.match(html, /viewport-fit=cover/),
   'css braces balanced': () =>
     assert.equal((css.match(/{/g) ?? []).length, (css.match(/}/g) ?? []).length, 'unbalanced CSS braces'),
-  'page leaves room for the tab bar': () => assert.match(phoneBlock, /body\s*{[^}]*padding-bottom:\s*calc\(72px/),
+  'signed-in page leaves room for the tab bar': () => assert.match(phoneBlock, /body\.signed-in\s*{[^}]*padding-bottom:\s*calc\(74px/),
   'search and filter stack': () => assert.match(phoneBlock, /\.filters\s*{[^}]*flex-direction:\s*column/),
   'desktop tool buttons hidden on phone': () => assert.match(phoneBlock, /\.tools-row\s*{[^}]*display:\s*none/),
   'line rows become cards': () => assert.match(phoneBlock, /\.lineRow\s*{[^}]*border-radius:\s*10px/),
@@ -27,12 +27,16 @@ const checks = {
   'remove button is red on phone': () => assert.match(phoneBlock, /\.lineRow \.removeLine\s*{[^}]*color:\s*var\(--danger\)/),
   'order actions stack, primary on top': () => assert.match(phoneBlock, /\.orderActions\s*{[^}]*flex-direction:\s*column-reverse/),
   'action buttons are thumb sized': () => assert.match(phoneBlock, /\.orderActions button\s*{[^}]*min-height:\s*48px/),
-  'tab bar is fixed and visible': () => assert.match(phoneBlock, /\.tabbar\s*{[^}]*position:\s*fixed/),
+  'tab bar is fixed for signed-in phones': () => assert.match(phoneBlock, /body\.signed-in \.tabbar\s*{[^}]*position:\s*fixed/),
+  'tab bar hidden until signed in': () => assert.match(phoneBlock, /\.tabbar\s*{[^}]*display:\s*none/),
+  'signed-in class is tied to approval state': () => assert.match(js, /classList\.toggle\('signed-in', signedIn\)/),
   'tab bar respects safe area': () => assert.match(phoneBlock, /\.tabbar\s*{[^}]*padding-bottom:\s*var\(--safe-bottom\)/),
   'three tabs': () =>
     assert.equal((html.match(/class="tab[^"]*"[^>]*data-tab=|data-tab="[a-z]+"/g) ?? []).length, 3),
   'tools sheet hidden until opened': () => assert.match(html, /class="sheet" id="moreMenu" hidden/),
-  'phone stage labels shrink': () => assert.match(phoneBlock, /\.stageTrack li\s*{[^}]*font-size:\s*0\.58rem/),
+  'phone stages reflow into readable rows': () => assert.match(phoneBlock, /\.stageTrack\s*{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/),
+  'stage connector hidden on phone': () => assert.match(phoneBlock, /\.stageTrack::before\s*{[^}]*display:\s*none/),
+  'mobile order cards cannot force horizontal overflow': () => assert.match(phoneBlock, /\.orderCard\s*{[^}]*overflow:\s*hidden/),
 };
 
 for (const [name, check] of Object.entries(checks)) {
