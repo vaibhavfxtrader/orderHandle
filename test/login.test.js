@@ -22,6 +22,8 @@ assert.ok(html.includes('name="password"'), 'missing password input');
 assert.ok(!html.includes('name="isOwner"'), 'owner checkbox should be removed');
 assert.ok(html.includes('id="pendingView"'), 'missing pending approval view');
 assert.ok(html.includes('id="logoutBtn"'), 'missing sign out button');
+assert.ok(html.includes('id="addStaffForm"'), 'missing create staff login form');
+assert.ok(/name="canCreate"[^>]*checked/.test(html), 'add-order permission should be ticked by default');
 assert.ok(src.includes(`'${OWNER_EMAIL}'`), 'owner email is set in the page');
 
 function makeEl(tag = 'div') {
@@ -171,6 +173,41 @@ signIn(RAVI, 'ravi-pass');
 assert.equal(getEl('#newOrderBtn').hidden, false, 'edit-mode staff get the new order button');
 assert.match(getEl('#whoNote').textContent, /edit mode/);
 console.log('edit-mode staff can add orders');
+
+// 5c. The owner creates a NEW staff login (email + password) with the add-order
+// permission ticked; the staff member can sign in right away and add orders.
+const PRIYA = 'priya@example.com';
+function submitStaffForm(email, password, canCreate) {
+  globalThis.FormData = class {
+    get(n) {
+      if (n === 'username') return email;
+      if (n === 'password') return password;
+      if (n === 'canCreate') return canCreate ? 'on' : null;
+      return null;
+    }
+  };
+  const form = makeEl('form');
+  getEl('#addStaffForm').handlers.submit({ preventDefault() {}, target: form });
+}
+getEl('#logoutBtn').handlers.click();
+signIn(OWNER_EMAIL, OWNER_PASSWORD);
+submitStaffForm(PRIYA, 'priya-pass', true);
+assert.equal(getEl('#staffError').textContent, '', 'no error creating staff login');
+const priyaRow = getEl('#staffList').children.find((row) => row.children.some((c) => c.textContent === PRIYA));
+assert.ok(priyaRow, 'new staff login is listed');
+assert.equal(priyaRow.children[1].value, 'edit', 'add-order staff start with edit mode');
+// A duplicate email is refused.
+submitStaffForm(PRIYA, 'another-pass', true);
+assert.match(getEl('#staffError').textContent, /already has a staff login/i);
+assert.equal(JSON.parse(store.get('gemstone-staff-approvals'))[PRIYA], 'edit', 'existing permissions unchanged');
+getEl('#logoutBtn').handlers.click();
+signIn(PRIYA, 'priya-pass');
+assert.equal(getEl('#appView').hidden, false, 'new staff sign in opens orders');
+assert.equal(getEl('#pendingView').hidden, true, 'new staff do not wait for approval');
+assert.equal(getEl('#newOrderBtn').hidden, false, 'new staff can add orders');
+assert.match(getEl('#whoNote').textContent, /edit mode/);
+assert.equal(getEl('#ownerBtn').hidden, true, 'staff do not see the staff button');
+console.log('owner creates staff login; staff sign in and can add orders');
 
 // 6. Signing out returns to the login screen and forgets the session.
 getEl('#logoutBtn').handlers.click();

@@ -22,7 +22,7 @@
   <main>
     <section id="loginView" class="view card narrow" hidden>
       <h1>Sign in</h1>
-      <p class="muted">Sign in with your email and password. New staff must be approved by the owner before they can open the orders.</p>
+      <p class="muted">Sign in with your email and password. Staff logins are created by the owner; tick the permissions each staff member should have.</p>
       <form id="loginForm">
         <label>Email * <input name="username" type="email" required maxlength="120" autocomplete="username" placeholder="you@example.com" /></label>
         <label>Password * <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" /></label>
@@ -34,7 +34,7 @@
     <section id="pendingView" class="view card narrow" hidden>
       <h1>Waiting for owner approval</h1>
       <p class="muted" id="pendingNote"></p>
-      <p class="muted">The owner will approve your account after signing in. Then sign in again.</p>
+      <p class="muted">The owner will switch your account on in Staff &amp; permissions. Then sign in again.</p>
       <button type="button" class="ghost" id="pendingLogoutBtn">Sign out</button>
     </section>
 
@@ -128,11 +128,19 @@
     </div>
   </div>
 
-  <!-- Owner-only: approve staff names on this device. -->
+  <!-- Owner-only: create staff logins and grant permissions on this device. -->
   <div class="sheet" id="staffMenu" hidden>
     <div class="sheet-panel" role="dialog" aria-label="Staff and permissions">
       <h2>Staff &amp; permissions</h2>
-      <p class="muted">Names that signed in on this device. Only approved people can open the orders.</p>
+      <form id="addStaffForm" class="addStaff">
+        <h3>Create a staff login</h3>
+        <p class="muted">Enter a staff email and password, then share both with them. They can sign in right away; tick the permissions they should have.</p>
+        <label>Staff email <input name="username" type="email" required maxlength="120" autocomplete="off" placeholder="staff@example.com" /></label>
+        <label>Password <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" /></label>
+        <label class="check"><input type="checkbox" name="canCreate" checked /><span>Allow this staff member to add new orders</span></label>
+        <button type="submit" class="primary">Create staff login</button>
+        <p class="error" id="staffError" role="alert"></p>
+      </form>
       <div id="staffList"></div>
       <button type="button" class="ghost sheet-close" data-staff="close">Close</button>
     </div>

@@ -157,13 +157,18 @@ label.check input { width: auto; margin: 0; }
 /* Owner's staff approval panel: a plain card on desktop, a sheet on phones. */
 #staffMenu { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
 #staffMenu[hidden] { display: none; }
-#staffMenu .sheet-panel { position: static; width: min(420px, 100%); max-height: 80vh; overflow-y: auto; border-radius: var(--radius); padding: 18px; display: grid; gap: 10px; }
+#staffMenu .sheet-panel { position: static; width: min(420px, 100%); max-height: 80vh; overflow-y: auto; border-radius: var(--radius); padding: 18px; background: var(--surface); border: 1px solid var(--border); color: var(--text); display: grid; gap: 10px; }
 #staffList label.check { margin-bottom: 4px; }
 
 /* Staff approval rows: name on the left, mode selector on the right. */
 .staffRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .staffRow:last-child { border-bottom: none; }
 .staffRow > span { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+#staffMenu .addStaff { border-top: 1px solid var(--border); padding-top: 12px; }
+#staffMenu .addStaff h3 { margin: 0 0 4px; font-size: 1rem; }
+#staffMenu .addStaff > .muted { margin: 0 0 8px; font-size: 0.85rem; }
+#staffMenu .addStaff label { margin-bottom: 8px; }
+#staffMenu .addStaff button { width: 100%; }
 .modeSelect { padding: 7px 9px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit; font-size: 0.9rem; }
 
 .orders { display: grid; gap: 14px; }

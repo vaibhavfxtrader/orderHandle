@@ -538,7 +538,43 @@ $('#pendingLogoutBtn').addEventListener('click', () => {
   applyLogin();
 });
 
-// ---------- owner: approve staff on this device ----------
+// ---------- owner: create staff logins and grant permissions on this device ----------
+
+// The owner creates a staff login: records the password (as a digest) and the
+// permissions, so the staff member can sign in right away.
+$('#addStaffForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  const email = normalizeEmail(form.get('username'));
+  const password = String(form.get('password') ?? '');
+  const err = $('#staffError');
+  err.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    err.textContent = 'Enter a valid email address.';
+    return;
+  }
+  if (password.length < 6) {
+    err.textContent = 'Password must be at least 6 characters.';
+    return;
+  }
+  if (isOwnerEmail(email)) {
+    err.textContent = 'That email is the owner account.';
+    return;
+  }
+  const staff = loadStaff();
+  if (email in staff && staff[email] !== 'pending') {
+    err.textContent = 'That email already has a staff login. Change its permissions below.';
+    return;
+  }
+  const passwords = loadPasswords();
+  passwords[email] = digestPassword(password);
+  savePasswords(passwords);
+  staff[email] = form.get('canCreate') === 'on' ? 'edit' : 'view';
+  saveStaff(staff);
+  e.target.reset();
+  renderStaff();
+  applyLogin();
+});
 
 function renderStaff() {
   const list = $('#staffList');
@@ -549,7 +585,7 @@ function renderStaff() {
     .filter((name) => !isOwnerEmail(name))
     .sort((a, b) => a.localeCompare(b));
   if (names.length === 0) {
-    list.append(el('p', 'muted', 'No staff have signed in on this device yet.'));
+    list.append(el('p', 'muted', 'No staff logins yet.'));
     return;
   }
   for (const name of names) {
