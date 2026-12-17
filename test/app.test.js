@@ -4,6 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+const publicHtml = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const publicApp = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+assert.match(publicHtml, /id="permBtn"[^>]*>Staff &amp; permissions/);
+assert.match(publicHtml, /id="addStaffForm"/);
+assert.match(publicHtml, /name="username" type="email"/);
+assert.match(publicHtml, /name="password" type="password"/);
+assert.match(publicApp, /api\('\/api\/users',\s*\{\s*method: 'POST'/);
+
 const dbFile = path.join(os.tmpdir(), `orderhandle-test-${process.pid}.json`);
 for (const suffix of ['', '.tmp']) fs.rmSync(dbFile + suffix, { force: true });
 process.env.DB_PATH = dbFile;

@@ -99,20 +99,24 @@
         <h1>Staff &amp; permissions</h1>
         <button class="ghost" data-close>Close</button>
       </div>
+      <form id="addStaffForm" class="addStaff">
+        <h2>Create a staff login</h2>
+        <p class="muted">Enter a staff email and temporary password, then share both with them. New accounts start unapproved.</p>
+        <div class="staffFormFields">
+          <label>Staff email <input name="username" type="email" required maxlength="120" autocomplete="off" placeholder="staff@example.com" /></label>
+          <label>Temporary password <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" /></label>
+        </div>
+        <button type="submit" class="primary">Create staff login</button>
+        <p class="error" id="staffError" role="alert"></p>
+      </form>
+      <h2 class="staffListTitle">Staff accounts and permissions</h2>
+      <p class="muted">Approve each account, then grant Mark stages and Create orders separately.</p>
       <table class="staffTable">
         <thead>
           <tr><th>Email</th><th>Role</th><th>Approved</th><th>Mark stages</th><th>Create orders</th><th></th></tr>
         </thead>
         <tbody id="staffBody"></tbody>
       </table>
-      <form id="addStaffForm" class="addStaff">
-        <h2>Add staff</h2>
-        <label>Email <input name="username" type="email" required minlength="2" /></label>
-        <label>Password <input name="password" type="password" required minlength="6" /></label>
-        <p class="muted">New staff start unapproved. Approve them, then grant Mark stages and Create orders separately. Staff without Create orders can still mark stages if Mark stages is enabled.</p>
-        <button type="submit" class="primary">Create staff</button>
-        <p class="error" id="staffError" role="alert"></p>
-      </form>
     </section>
   </main>
 
