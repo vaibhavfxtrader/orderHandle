@@ -31,6 +31,22 @@ const MIME = {
   '.png': 'image/png',
 };
 
+// ---------- real-time broadcast (Server-Sent Events) ----------
+// Connected browsers share one order list. When one browser mutates data,
+// every other connected browser is pushed an update so all screens stay in sync.
+const sseClients = new Set();
+
+function broadcast(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(payload);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
 function sendJson(res, status, data, headers = {}) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -240,6 +256,7 @@ route('POST', '/api/login', ({ req, res, body }) => {
     return sendJson(res, 401, { error: 'Wrong email or password.' });
   }
   const { token, maxAgeSeconds } = createSession(user.id);
+  broadcast('session-changed', { userId: user.id, action: 'login' });
   sendJson(res, 200, { user: publicUser(user) }, {
     'Set-Cookie': `session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`,
   });
@@ -247,11 +264,39 @@ route('POST', '/api/login', ({ req, res, body }) => {
 
 route('POST', '/api/logout', ({ req, res }) => {
   destroySession(req.cookies?.session);
+  broadcast('session-changed', { userId: req.user?.id, action: 'logout' });
   sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' });
 });
 
 route('GET', '/api/me', ({ req, res }) => {
   sendJson(res, 200, { user: req.user ? publicUser(req.user) : null, stageCount: STAGE_COUNT });
+});
+
+// SSE stream: authenticated clients stay connected and receive push updates
+// whenever any browser mutates orders or staff permissions.
+route('GET', '/api/events', requireUser, ({ res }) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(': connected\n\n');
+  sseClients.add(res);
+  const timer = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(timer);
+      sseClients.delete(res);
+    }
+  }, 30000);
+  const cleanup = () => {
+    clearInterval(timer);
+    sseClients.delete(res);
+  };
+  res.on('close', cleanup);
+  res.on('error', cleanup);
 });
 
 // staff (owner only)
@@ -283,6 +328,7 @@ route('POST', '/api/users', requireOwner, ({ res, body }) => {
     created_at: nowIso(),
   });
   save();
+  broadcast('users-changed', null);
   sendJson(res, 201, { ok: true });
 });
 
@@ -302,6 +348,7 @@ route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
 
   for (const [column, value] of updates) target[column] = value;
   save();
+  broadcast('users-changed', null);
   sendJson(res, 200, { user: publicUser(target) });
 });
 
@@ -318,11 +365,13 @@ route('DELETE', '/api/users/:id', requireOwner, ({ res, params }) => {
     target.can_upload = false;
     target.removed = true;
     save();
+    broadcast('users-changed', null);
     return sendJson(res, 200, { ok: true, archived: true });
   }
   db.users = db.users.filter((u) => u.id !== id);
   db.sessions = db.sessions.filter((s) => s.user_id !== id);
   save();
+  broadcast('users-changed', null);
   sendJson(res, 200, { ok: true });
 });
 
@@ -360,6 +409,7 @@ route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
     events: [{ stage: 1, user_id: req.user.id, created_at: now }],
   });
   save();
+  broadcast('order-created', getOrder(id));
   sendJson(res, 201, { order: getOrder(id) });
 });
 
@@ -381,6 +431,7 @@ route('POST', '/api/orders/:id/advance', requireMarker, ({ res, params, req, bod
   order.updated_at = now;
   order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now, pcs, worker });
   save();
+  broadcast('order-updated', getOrder(id));
   sendJson(res, 200, { order: getOrder(id) });
 });
 
@@ -396,6 +447,7 @@ route('POST', '/api/orders/:id/revert', requireEditor, ({ res, params }) => {
   const lastIndex = order.events.map((e) => e.stage).lastIndexOf(removed);
   if (lastIndex >= 0) order.events.splice(lastIndex, 1);
   save();
+  broadcast('order-updated', getOrder(id));
   sendJson(res, 200, { order: getOrder(id) });
 });
 
@@ -405,6 +457,7 @@ route('DELETE', '/api/orders/:id', requireOwner, ({ res, params }) => {
   db.orders = db.orders.filter((o) => o.id !== id);
   if (db.orders.length === before) throw new HttpError(404, 'Order not found.');
   save();
+  broadcast('order-deleted', { id });
   sendJson(res, 200, { ok: true });
 });
 

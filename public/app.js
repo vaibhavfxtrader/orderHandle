@@ -8,6 +8,7 @@ const STAGES = [
 ];
 
 const state = { user: null, orders: [] };
+let eventSource = null;
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -245,6 +246,7 @@ async function boot() {
   const { user } = await api('/api/me');
   state.user = user;
   if (!user) {
+    if (eventSource) { eventSource.close(); eventSource = null; }
     show('#loginView');
     $('#who').hidden = true;
     return;
@@ -264,6 +266,26 @@ async function boot() {
   $('#permBtn').hidden = user.role !== 'owner';
   show('#appView');
   await loadOrders();
+  connectEvents();
+}
+
+function connectEvents() {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  eventSource = new EventSource('/api/events');
+  eventSource.addEventListener('order-created', () => loadOrders());
+  eventSource.addEventListener('order-updated', () => loadOrders());
+  eventSource.addEventListener('order-deleted', () => loadOrders());
+  eventSource.addEventListener('users-changed', () => {
+    if ($('#permView') && !$('#permView').hidden) loadStaff();
+  });
+  eventSource.onerror = () => {
+    eventSource.close();
+    eventSource = null;
+    setTimeout(connectEvents, 3000);
+  };
 }
 
 $('#loginForm').addEventListener('submit', async (e) => {
@@ -280,12 +302,14 @@ $('#loginForm').addEventListener('submit', async (e) => {
 });
 
 $('#logoutBtn').addEventListener('click', async () => {
+  if (eventSource) { eventSource.close(); eventSource = null; }
   await api('/api/logout', { method: 'POST' });
   state.user = null;
   await boot();
 });
 
 $('#pendingLogoutBtn').addEventListener('click', async () => {
+  if (eventSource) { eventSource.close(); eventSource = null; }
   await api('/api/logout', { method: 'POST' });
   state.user = null;
   await boot();
