@@ -1,12 +1,19 @@
 import { createApp } from './src/app.js';
-import { ensureOwner } from './src/db.js';
+import { init, ensureOwner } from './src/db.js';
 
 const port = Number(process.env.PORT ?? 3000);
 
 // On a host (Render etc.) `npm run seed` may not run, so create the owner from
 // OWNER_PASS on first boot. Locally the same rule applies; without OWNER_PASS
 // nothing is created and the login page says what to do.
-ensureOwner();
+try {
+  await init();
+} catch (err) {
+  console.error(`Could not load the database: ${err.message}`);
+  console.error('If using Supabase, apply supabase/schema.sql and check SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY.');
+  process.exit(1);
+}
+await ensureOwner();
 
 const server = createApp();
 

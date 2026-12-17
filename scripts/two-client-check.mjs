@@ -1,11 +1,17 @@
-// Two-client shared-data verification on a throwaway data file.
-// Run with DB_PATH pointing at a fresh temp file. Exits non-zero on failure.
-import { createApp } from '../src/app.js';
-import { ensureOwner } from '../src/db.js';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
+// Two-client shared-data verification on a throwaway data file (or Supabase if
+// SUPABASE_URL is set). Exits non-zero on failure.
+//   Local:  node scripts/two-client-check.mjs
+//   Supabase: SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/two-client-check.mjs
+import os from 'node:os';
+import path from 'node:path';
+process.env.DB_PATH = process.env.DB_PATH ?? path.join(os.tmpdir(), 'two-client-check.json');
 
-ensureOwner();
+const { createApp } = await import('../src/app.js');
+const { init, ensureOwner } = await import('../src/db.js');
+const { once } = await import('node:events');
+
+await init();
+await ensureOwner();
 
 const server = createApp();
 server.listen(0);
@@ -73,4 +79,8 @@ reader.cancel().catch(() => {});
 ok('SSE pushes order-created to another browser', received);
 
 server.close();
+if (!process.env.SUPABASE_URL) {
+  const fs = await import('node:fs');
+  for (const suffix of ['', '.tmp']) fs.rmSync(process.env.DB_PATH + suffix, { force: true });
+}
 process.exit(pass ? 0 : 1);

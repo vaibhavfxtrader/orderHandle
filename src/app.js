@@ -248,22 +248,22 @@ function serveStatic(pathname, res) {
 }
 
 // auth
-route('POST', '/api/login', ({ req, res, body }) => {
+route('POST', '/api/login', async ({ req, res, body }) => {
   const username = String(body?.username ?? '').trim();
   const password = String(body?.password ?? '');
   const user = db.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
   if (!user || !verifyPassword(password, user.password_hash)) {
     return sendJson(res, 401, { error: 'Wrong email or password.' });
   }
-  const { token, maxAgeSeconds } = createSession(user.id);
+  const { token, maxAgeSeconds } = await createSession(user.id);
   broadcast('session-changed', { userId: user.id, action: 'login' });
   sendJson(res, 200, { user: publicUser(user) }, {
     'Set-Cookie': `session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`,
   });
 });
 
-route('POST', '/api/logout', ({ req, res }) => {
-  destroySession(req.cookies?.session);
+route('POST', '/api/logout', async ({ req, res }) => {
+  await destroySession(req.cookies?.session);
   broadcast('session-changed', { userId: req.user?.id, action: 'logout' });
   sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' });
 });
@@ -307,7 +307,7 @@ route('GET', '/api/users', requireOwner, ({ res }) => {
   sendJson(res, 200, { users: rows.map(publicUser) });
 });
 
-route('POST', '/api/users', requireOwner, ({ res, body }) => {
+route('POST', '/api/users', requireOwner, async ({ res, body }) => {
   const username = String(body?.username ?? '').trim();
   const password = String(body?.password ?? '');
   if (username.length < 2) throw new HttpError(400, 'Email must be at least 2 characters.');
@@ -327,13 +327,13 @@ route('POST', '/api/users', requireOwner, ({ res, body }) => {
     can_upload: !!(body?.canCreate ?? body?.canUpload),
     created_at: nowIso(),
   });
-  save();
+  await save();
   broadcast('users-changed', null);
   sendJson(res, 201, { ok: true });
 });
 
 // The owner approves staff and grants create and mark permissions independently.
-route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
+route('PATCH', '/api/users/:id', requireOwner, async ({ res, params, body }) => {
   const id = Number(params.id);
   const target = db.users.find((u) => u.id === id);
   if (!target) throw new HttpError(404, 'User not found.');
@@ -347,12 +347,12 @@ route('PATCH', '/api/users/:id', requireOwner, ({ res, params, body }) => {
   if (updates.length === 0) throw new HttpError(400, 'Nothing to update.');
 
   for (const [column, value] of updates) target[column] = value;
-  save();
+  await save();
   broadcast('users-changed', null);
   sendJson(res, 200, { user: publicUser(target) });
 });
 
-route('DELETE', '/api/users/:id', requireOwner, ({ res, params }) => {
+route('DELETE', '/api/users/:id', requireOwner, async ({ res, params }) => {
   const id = Number(params.id);
   const target = db.users.find((u) => u.id === id);
   if (!target) throw new HttpError(404, 'User not found.');
@@ -364,13 +364,13 @@ route('DELETE', '/api/users/:id', requireOwner, ({ res, params }) => {
   if (hasWork) {
     target.can_upload = false;
     target.removed = true;
-    save();
+    await save();
     broadcast('users-changed', null);
     return sendJson(res, 200, { ok: true, archived: true });
   }
   db.users = db.users.filter((u) => u.id !== id);
   db.sessions = db.sessions.filter((s) => s.user_id !== id);
-  save();
+  await save();
   broadcast('users-changed', null);
   sendJson(res, 200, { ok: true });
 });
@@ -389,7 +389,7 @@ route('GET', '/api/orders', requireUser, ({ res, url }) => {
   sendJson(res, 200, { orders: loadOrders({ q, stage }) });
 });
 
-route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
+route('POST', '/api/orders', requireUploader, async ({ res, req, body }) => {
   const value = readOrderInput(body);
   const id = nextId('orders');
   const now = nowIso();
@@ -408,13 +408,13 @@ route('POST', '/api/orders', requireUploader, ({ res, req, body }) => {
     lines: value.lines,
     events: [{ stage: 1, user_id: req.user.id, created_at: now }],
   });
-  save();
+  await save();
   broadcast('order-created', getOrder(id));
   sendJson(res, 201, { order: getOrder(id) });
 });
 
 // Tick the next stage: stages complete one at a time, in order.
-route('POST', '/api/orders/:id/advance', requireMarker, ({ res, params, req, body }) => {
+route('POST', '/api/orders/:id/advance', requireMarker, async ({ res, params, req, body }) => {
   const id = Number(params.id);
   const order = db.orders.find((o) => o.id === id);
   if (!order) throw new HttpError(404, 'Order not found.');
@@ -430,13 +430,13 @@ route('POST', '/api/orders/:id/advance', requireMarker, ({ res, params, req, bod
   order.stage += 1;
   order.updated_at = now;
   order.events.push({ stage: order.stage, user_id: req.user.id, created_at: now, pcs, worker });
-  save();
+  await save();
   broadcast('order-updated', getOrder(id));
   sendJson(res, 200, { order: getOrder(id) });
 });
 
 // Untick the last completed stage (a correction; owner only).
-route('POST', '/api/orders/:id/revert', requireEditor, ({ res, params }) => {
+route('POST', '/api/orders/:id/revert', requireEditor, async ({ res, params }) => {
   const id = Number(params.id);
   const order = db.orders.find((o) => o.id === id);
   if (!order) throw new HttpError(404, 'Order not found.');
@@ -446,17 +446,17 @@ route('POST', '/api/orders/:id/revert', requireEditor, ({ res, params }) => {
   order.updated_at = nowIso();
   const lastIndex = order.events.map((e) => e.stage).lastIndexOf(removed);
   if (lastIndex >= 0) order.events.splice(lastIndex, 1);
-  save();
+  await save();
   broadcast('order-updated', getOrder(id));
   sendJson(res, 200, { order: getOrder(id) });
 });
 
-route('DELETE', '/api/orders/:id', requireOwner, ({ res, params }) => {
+route('DELETE', '/api/orders/:id', requireOwner, async ({ res, params }) => {
   const id = Number(params.id);
   const before = db.orders.length;
   db.orders = db.orders.filter((o) => o.id !== id);
   if (db.orders.length === before) throw new HttpError(404, 'Order not found.');
-  save();
+  await save();
   broadcast('order-deleted', { id });
   sendJson(res, 200, { ok: true });
 });

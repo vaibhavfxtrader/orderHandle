@@ -19,20 +19,20 @@ export function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
-export function createSession(userId) {
+export async function createSession(userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000;
   db.sessions = db.sessions.filter((s) => s.expires_at > Date.now());
   db.sessions.push({ token, user_id: userId, expires_at: expiresAt });
-  save();
+  await save();
   return { token, maxAgeSeconds: SESSION_DAYS * 24 * 60 * 60 };
 }
 
-export function destroySession(token) {
+export async function destroySession(token) {
   if (!token) return;
   const before = db.sessions.length;
   db.sessions = db.sessions.filter((s) => s.token !== token);
-  if (db.sessions.length !== before) save();
+  if (db.sessions.length !== before) await save();
 }
 
 function parseCookies(header) {

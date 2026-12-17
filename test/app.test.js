@@ -45,7 +45,7 @@ db.users.push({
   can_upload: true,
   created_at: nowIso(),
 });
-save();
+await save();
 
 server = createApp();
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -479,7 +479,7 @@ test('old five-stage orders are shifted up when Raw cutting is added', async () 
   };
   store.orders.push(legacy);
   const { save } = await import('../src/db.js');
-  save();
+  await save();
 
   // Reload the file the way a fresh start would.
   const fresh = (await import(`../src/db.js?reload=${Date.now()}`)).db;
