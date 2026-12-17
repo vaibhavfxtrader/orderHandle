@@ -34,7 +34,7 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 |---|---|---|
 | Sign-in | email + password, owner approves on the device | email + password |
 | Staff permissions | on that device: owner creates staff logins, sets mode, removes | owner creates staff logins, grants each permission, removes |
-| Shared order list | no — per browser | yes |
+| Shared order list | yes — one list per browser/device, shared by owner and staff | yes — one list for everyone, on the server |
 | Needs a server | no | yes |
 
 ## Roles (Node app)

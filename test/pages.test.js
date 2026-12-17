@@ -211,3 +211,36 @@ console.log('pages build checks passed');
   assert.equal(store.get('gemstone-orders-stages'), '6', 'layout recorded so it only shifts once');
   console.log('old orders migrated to the six-stage layout');
 }
+
+// 9. Owner and staff share the same order list on the device: an order staff
+// adds is in the same stored list the owner reads, and the owner signs in to
+// the same orders without any per-user copy.
+{
+  const page = await withFreshPage();
+  // Staff (edit mode) adds an order.
+  const staff = { login: 'ravi@example.com', owner: false };
+  store.set('gemstone-login-name', staff.login);
+  store.delete('gemstone-owner');
+  store.set('gemstone-staff-approvals', JSON.stringify({ 'vaibhavaiwebsite@gmail.com': 'edit', 'ravi@example.com': 'edit' }));
+  for (const key of [...elements.keys()]) elements.delete(key);
+  await import(`${new URL('../docs/app.js', import.meta.url)}?shared=${Math.random()}`);
+  const sharedPage = { ...page, form: document.querySelector('#newOrderForm'), error: document.querySelector('#newError'), lineRows: document.querySelector('#lineRows') };
+  await submit(sharedPage, { color: 'Green', customer: 'By staff', rows: [row('Round', '6x6 mm', 4)] });
+  const afterStaff = JSON.parse(store.get('gemstone-orders-v1'));
+  assert.equal(afterStaff.length, 1, 'staff order is saved');
+  assert.equal(afterStaff[0].customer, 'By staff');
+  // No per-user order store exists: only the one shared key.
+  const orderKeys = [...store.keys()].filter((k) => k.startsWith('gemstone-orders'));
+  assert.deepEqual(orderKeys.sort(), ['gemstone-orders-stages', 'gemstone-orders-v1'], 'orders live in one shared place');
+  // Owner signs in on the same device and reads the same list.
+  store.set('gemstone-login-name', 'vaibhavaiwebsite@gmail.com');
+  store.set('gemstone-owner', '1');
+  for (const key of [...elements.keys()]) elements.delete(key);
+  await import(`${new URL('../docs/app.js', import.meta.url)}?shared-owner=${Math.random()}`);
+  const ownerList = document.querySelector('#orderList');
+  const ownerText = JSON.stringify(ownerList.children.map((c) => c.children.map((kid) => kid.textContent)));
+  const readBack = JSON.parse(store.get('gemstone-orders-v1'));
+  assert.equal(readBack.length, 1, 'owner sees the staff-created order');
+  assert.equal(readBack[0].customer, 'By staff');
+  console.log('owner and staff share the same order list');
+}

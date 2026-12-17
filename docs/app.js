@@ -60,6 +60,25 @@ function migrateStageLayout(list) {
 
 let orders = migrateStageLayout(loadOrders());
 
+// The order list is shared by owner and staff on this device: whenever it changes
+// — here, in another tab, or when a different person signs in — every view redraws
+// from the same stored list. No per-user copy of the orders exists.
+function refreshOrders() {
+  orders = migrateStageLayout(loadOrders());
+  if (!$('#appView').hidden) renderOrders();
+}
+// Optional hooks: the app also runs in a minimal test sandbox without them.
+if (typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === STORAGE_KEY) refreshOrders();
+  });
+}
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshOrders();
+  });
+}
+
 // Resolves with the piece count for the stage, or null if cancelled.
 // Defaults to the previous stage's count so only changes need typing.
 let pcsResolve = null;
@@ -547,7 +566,7 @@ $('#loginForm').addEventListener('submit', (e) => {
   $('#loginError').textContent = '';
   e.target.reset();
   applyLogin();
-  renderOrders();
+  refreshOrders();
 });
 
 $('#logoutBtn').addEventListener('click', () => {
@@ -932,4 +951,4 @@ $('#importFile').addEventListener('change', async (e) => {
 });
 
 applyLogin();
-renderOrders();
+refreshOrders();
