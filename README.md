@@ -74,6 +74,36 @@ HTTPS deployments) are read from the environment.
 so `data.json` survives restarts. Render generates the owner password once and
 shows it in the service's Environment tab.
 
+### Sharing across phones and tablets
+
+Every member must open the **same server URL** so all devices read and write one
+shared order list. `data.json` lives on the server, not on any device, and
+Server-Sent Events push new orders, stage ticks, and permission changes to every
+connected phone/tablet instantly — no reload needed.
+
+**Option 1: Render (recommended, one shared public link)**
+
+1. Push this repo to GitHub.
+2. In Render, create a new "Web Service" from the repo.
+3. Render picks up `render.yaml` automatically:
+   - Node runtime, `npm install --omit=dev` build, `npm start` start command.
+   - 1 GB disk mounted at `/var/data` so `data.json` survives restarts.
+   - Env vars `OWNER_USER`, `OWNER_PASS`, `COOKIE_SECURE=1`, `DATA_DIR=/var/data`.
+4. On first deploy, Render runs `npm run seed` to create the owner account.
+5. Open the Render service URL (e.g. `https://gemstone-orders.onrender.com`) on every phone/tablet.
+6. Sign in as the owner, then create staff logins for each member in **Staff & permissions**.
+7. Any order created or stage ticked on one phone appears on all others immediately.
+
+**Option 2: Your own computer on the same Wi-Fi**
+
+1. Run `npm run seed` (first time only), then `npm start`.
+2. Find your computer's local IP (e.g. `192.168.1.42`).
+3. On every phone/tablet, open `http://<your-ip>:3000` on the same Wi-Fi network.
+4. All devices share the one `data.json` on your computer.
+
+> Your computer must stay on and on the same Wi-Fi for other devices to reach it.
+> For an always-on public link anyone can open from anywhere, use Option 1.
+
 ## Tests
 
 ```powershell
