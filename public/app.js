@@ -9,6 +9,14 @@ const STAGES = [
 
 const state = { user: null, orders: [] };
 
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
 // ---------- fancy shape drawer (same behaviour as the Pages build) ----------
 const DRAW_SIZE = 300;
 const drawState = { row: null, strokes: [], current: null };
@@ -202,14 +210,6 @@ function confirmPcs() {
   }
   closePcsDialog({ pcs, worker: worker.slice(0, 80) });
 }
-
-const $ = (sel) => document.querySelector(sel);
-const el = (tag, cls, text) => {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
