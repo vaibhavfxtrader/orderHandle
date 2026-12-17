@@ -270,14 +270,14 @@ route('POST', '/api/users', requireOwner, ({ res, body }) => {
   if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
     throw new HttpError(409, 'That email is already registered.');
   }
+  // The owner creates and approves the login in one step. New staff start
+  // view-only; the owner grants each permission.
   db.users.push({
     id: nextId('users'),
     username,
     password_hash: hashPassword(password),
     role: 'staff',
-    // New staff cannot use the site until the owner approves them, and start
-    // with view only; the owner grants each permission.
-    approved: false,
+    approved: true,
     can_mark: !!body?.canMark,
     can_upload: !!(body?.canCreate ?? body?.canUpload),
     created_at: nowIso(),

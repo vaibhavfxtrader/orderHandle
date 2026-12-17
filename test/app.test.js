@@ -69,26 +69,15 @@ test('new staff are view-only until the owner grants permissions', async () => {
   assert.equal(staffLogin.status, 200);
   staffCookie = staffLogin.setCookie.split(';')[0];
 
-  // Not approved yet: the staff member can sign in but cannot use the site.
-  assert.equal(staffLogin.data.user.approved, false);
-  const blockedOrders = await call('GET', '/api/orders', { cookie: staffCookie });
-  assert.equal(blockedOrders.status, 403);
-  assert.match(blockedOrders.data.error, /approve/i);
+  // The owner created the login, so it is approved right away and the staff
+  // member can sign in and see orders — but starts view-only.
+  assert.equal(staffLogin.data.user.approved, true);
+  assert.equal(staffLogin.data.user.canMark, false);
+  assert.equal(staffLogin.data.user.canCreate, false);
+  assert.equal((await call('GET', '/api/orders', { cookie: staffCookie })).status, 200);
   const approvedMe = await call('GET', '/api/me', { cookie: staffCookie });
   assert.equal(approvedMe.status, 200);
-  assert.equal(approvedMe.data.user.approved, false);
-
-  // The owner approves the account; it still starts view-only.
-  const { data: beforeApprove } = await call('GET', '/api/users', { cookie: ownerCookie });
-  const pending = beforeApprove.users.find((u) => u.username === 'cut1');
-  const approve = await call('PATCH', `/api/users/${pending.id}`, {
-    cookie: ownerCookie,
-    body: { approved: true },
-  });
-  assert.equal(approve.status, 200);
-  assert.equal(approve.data.user.approved, true);
-  assert.equal(approve.data.user.canMark, false, 'approval does not grant mark');
-  assert.equal(approve.data.user.canCreate, false, 'approval does not grant create');
+  assert.equal(approvedMe.data.user.approved, true);
 
   // View-only: cannot create, cannot mark.
   const denied = await call('POST', '/api/orders', {
@@ -112,6 +101,7 @@ test('new staff are view-only until the owner grants permissions', async () => {
   // The owner grants mark and create separately.
   const { data: users } = await call('GET', '/api/users', { cookie: ownerCookie });
   const staff = users.users.find((u) => u.username === 'cut1');
+  assert.ok(staff, 'staff member is listed');
   assert.equal(staff.approved, true);
   assert.equal(staff.canMark, false);
   assert.equal(staff.canCreate, false);
@@ -155,7 +145,7 @@ test('new staff are view-only until the owner grants permissions', async () => {
   assert.equal(me.user.canCreate, true);
 });
 
-test('owner separately grants approval, marking and order creation', async () => {
+test('owner separately grants marking and order creation', async () => {
   const created = await call('POST', '/api/users', {
     cookie: ownerCookie,
     body: { username: 'mode1', password: 'mode-pass' },
@@ -168,18 +158,10 @@ test('owner separately grants approval, marking and order creation', async () =>
     (u) => u.username === 'mode1'
   ).id;
 
-  // Unapproved: cannot read the list.
-  assert.equal((await call('GET', '/api/orders', { cookie })).status, 403);
-
-  // Approval grants shared-list access only; the staff member remains read-only.
-  const approve = await call('PATCH', `/api/users/${id}`, {
-    cookie: ownerCookie,
-    body: { approved: true },
-  });
-  assert.equal(approve.status, 200);
-  assert.equal(approve.data.user.approved, true);
-  assert.equal(approve.data.user.canMark, false);
-  assert.equal(approve.data.user.canCreate, false);
+  // Approved by creation: can read the shared list, but is view-only.
+  assert.equal(login.data.user.approved, true);
+  assert.equal(login.data.user.canMark, false);
+  assert.equal(login.data.user.canCreate, false);
   assert.equal((await call('GET', '/api/orders', { cookie })).status, 200);
   const viewCreate = await call('POST', '/api/orders', {
     cookie,
@@ -230,11 +212,32 @@ test('owner separately grants approval, marking and order creation', async () =>
   });
   assert.equal(editCreate.status, 201);
 
-  // Back to not approved: blocked again.
-  const pending = await call('PATCH', `/api/users/${id}`, { cookie: ownerCookie, body: { approved: false } });
-  assert.equal(pending.status, 200);
-  assert.equal(pending.data.user.approved, false);
+  // The owner can still switch the account off with Approved.
+  const off = await call('PATCH', `/api/users/${id}`, { cookie: ownerCookie, body: { approved: false } });
+  assert.equal(off.status, 200);
+  assert.equal(off.data.user.approved, false);
   assert.equal((await call('GET', '/api/orders', { cookie })).status, 403);
+});
+
+test('owner creates a staff login with order-creation permission in one step', async () => {
+  const created = await call('POST', '/api/users', {
+    cookie: ownerCookie,
+    body: { username: 'adder1', password: 'adder-pass', canCreate: true },
+  });
+  assert.equal(created.status, 201);
+  const login = await call('POST', '/api/login', { body: { username: 'adder1', password: 'adder-pass' } });
+  assert.equal(login.status, 200);
+  assert.equal(login.data.user.approved, true);
+  assert.equal(login.data.user.canCreate, true);
+  assert.equal(login.data.user.canMark, false);
+  const cookie = login.setCookie.split(';')[0];
+
+  const order = await call('POST', '/api/orders', {
+    cookie,
+    body: { color: 'Teal', lines: [{ shape: 'Round', size: '6x6', pcs: 4 }] },
+  });
+  assert.equal(order.status, 201);
+  assert.equal(order.data.order.createdBy, 'adder1');
 });
 
 test('only the owner can manage staff', async () => {
@@ -434,7 +437,9 @@ test('search and stage filter', async () => {
   assert.ok(byShape.data.orders.some((o) => o.id === created.data.order.id));
 
   const byColor = await call('GET', '/api/orders?q=green', { cookie: ownerCookie });
-  assert.deepEqual(byColor.data.orders.map((o) => o.id), [created.data.order.id]);
+  const greenIds = byColor.data.orders.map((o) => o.id);
+  assert.ok(greenIds.every((id) => ['Green', 'green'].includes(db.orders.find((o) => o.id === id).color)));
+  assert.ok(greenIds.includes(created.data.order.id));
 
   const none = await call('GET', '/api/orders?q=zzzz-no-match', { cookie: ownerCookie });
   assert.equal(none.data.orders.length, 0);

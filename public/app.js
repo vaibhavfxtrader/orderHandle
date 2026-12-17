@@ -257,8 +257,9 @@ async function boot() {
     return;
   }
   $('#who').hidden = false;
+  const rights = [user.canMark && 'can mark', user.canCreate && 'can add orders'].filter(Boolean);
   $('#whoName').textContent =
-    `${user.username} · ${user.role} · ${user.role === 'owner' ? 'full access' : user.canMark ? 'can mark' : 'view only'}`;
+    `${user.username} · ${user.role} · ${user.role === 'owner' ? 'full access' : rights.length ? rights.join(', ') : 'view only'}`;
   $('#newOrderBtn').hidden = !(user.role === 'owner' || user.canUpload);
   $('#permBtn').hidden = user.role !== 'owner';
   show('#appView');

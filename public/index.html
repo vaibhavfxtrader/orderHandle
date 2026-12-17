@@ -101,16 +101,17 @@
       </div>
       <form id="addStaffForm" class="addStaff">
         <h2>Create a staff login</h2>
-        <p class="muted">Enter a staff email and temporary password, then share both with them. New accounts start unapproved.</p>
+        <p class="muted">Enter a staff email and password, then share both with them. They can sign in right away with view access; tick the permissions they should have.</p>
         <div class="staffFormFields">
           <label>Staff email <input name="username" type="email" required maxlength="120" autocomplete="off" placeholder="staff@example.com" /></label>
-          <label>Temporary password <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" /></label>
+          <label>Password <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" /></label>
         </div>
+        <label class="check"><input type="checkbox" name="canCreate" checked /><span>Allow this staff member to add new orders</span></label>
         <button type="submit" class="primary">Create staff login</button>
         <p class="error" id="staffError" role="alert"></p>
       </form>
       <h2 class="staffListTitle">Staff accounts and permissions</h2>
-      <p class="muted">Approve each account, then grant Mark stages and Create orders separately.</p>
+      <p class="muted">Each account can be switched off with Approved, and Mark stages / Create orders are granted separately.</p>
       <table class="staffTable">
         <thead>
           <tr><th>Email</th><th>Role</th><th>Approved</th><th>Mark stages</th><th>Create orders</th><th></th></tr>

@@ -39,8 +39,8 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 
 ## Roles (Node app)
 
-- **Owner** — creates staff accounts (email + password), approves them, grants permissions, and has full access.
-- **Staff (new)** — sign in with the email and password created by the owner. They cannot see shared orders until approved.
+- **Owner** — creates staff logins (email + password), approves or switches them off, grants permissions, and has full access.
+- **Staff (new)** — sign in with the email and password created by the owner. The login is approved as soon as the owner creates it and starts view-only; the owner can tick **Allow this staff member to add new orders** while creating it.
 - The owner controls **Approved**, **Mark stages**, and **Create orders** separately in Staff & permissions. A staff member can be allowed to mark stages without being allowed to create orders. All approved accounts use the same server-backed order list.
 
 ## Running it
