@@ -38,6 +38,16 @@ body {
 }
 
 .brand { font-weight: 600; letter-spacing: 0.02em; color: var(--accent); white-space: nowrap; }
+.banner {
+  margin: 12px;
+  padding: 12px 14px;
+  border: 1px solid #6b5520;
+  border-radius: var(--radius);
+  background: #2b2110;
+  color: #ffd9a0;
+  font-size: 0.9rem;
+}
+.banner strong { color: #fff; }
 .who { display: flex; gap: 14px; align-items: center; color: var(--muted); font-size: 0.85rem; text-align: right; }
 
 main { max-width: 1000px; margin: 0 auto; padding: 22px 18px 40px; }
