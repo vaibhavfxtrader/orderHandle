@@ -33,7 +33,7 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 | | Live site (`docs/`) | Node app |
 |---|---|---|
 | Sign-in | email + password, owner approves on the device | email + password |
-| Staff permissions | on that device: owner approves names | owner approves and grants each one |
+| Staff permissions | on that device: owner creates staff logins, sets mode, removes | owner creates staff logins, grants each permission, removes |
 | Shared order list | no — per browser | yes |
 | Needs a server | no | yes |
 
@@ -57,8 +57,10 @@ npm start                                     # http://localhost:3000
 ```
 
 Everyone signs in with an **email and password**. The owner account is
-`vaibhavaiwebsite@gmail.com`; any other email that signs in starts as staff and
-waits for the owner to approve it and pick a mode.
+`vaibhavaiwebsite@gmail.com`. On the Pages site a new staff email signs in right
+away in view mode — no approval step — and the owner can change its mode or
+remove it. On the Node app the owner creates the staff login (email + password)
+and chooses its permissions when creating it.
 
 The owner is seeded before the server starts, because the data file is read once
 at startup. Data lives in `data.json` in the project folder — or in `$DATA_DIR`

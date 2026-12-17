@@ -1,7 +1,8 @@
 // Login behaviour for the GitHub Pages build: the page starts on the sign-in
 // screen, people sign in with email + password (no owner checkbox), the owner
-// is recognised by the owner email, staff wait for the owner's approval on this
-// device before orders open, and signing out returns to the login screen.
+// is recognised by the owner email, a new staff email signs in right away in
+// view mode (no approval step), the owner can change or remove staff, and
+// signing out returns to the login screen.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -107,13 +108,15 @@ assert.equal(getEl('#appView').hidden, true, 'orders should be hidden when signe
 assert.equal(getEl('#logoutBtn').hidden, true, 'sign out hidden when signed out');
 console.log('starts on the sign-in screen');
 
-// 3. Staff signing in with email + password wait for owner approval.
+// 3. Staff signing in with email + password need no approval: it opens in view mode.
 signIn(RAVI, 'ravi-pass');
 assert.equal(store.get('gemstone-login-name'), RAVI, 'email remembered on this device');
-assert.equal(getEl('#pendingView').hidden, false, 'unapproved staff see the waiting screen');
-assert.equal(getEl('#appView').hidden, true, 'orders stay hidden until the owner approves');
-assert.equal(getEl('#pendingLogoutBtn').hidden, false, 'pending screen has sign out');
-console.log('staff sign in waits for owner approval');
+assert.equal(getEl('#pendingView').hidden, true, 'no waiting screen for staff');
+assert.equal(getEl('#appView').hidden, false, 'orders open right away');
+assert.equal(getEl('#newOrderBtn').hidden, true, 'view mode cannot add orders yet');
+assert.match(getEl('#whoNote').textContent, /view mode/);
+assert.equal(JSON.parse(store.get('gemstone-staff-approvals'))[RAVI], 'view', 'new email starts in view mode');
+console.log('staff sign in needs no approval (view mode)');
 
 // 4. The owner signs in with the owner email + password (no checkbox).
 getEl('#logoutBtn').handlers.click();
@@ -139,7 +142,7 @@ const staffList = getEl('#staffList');
 const raviRow = staffList.children.find((row) => row.children.some((c) => c.textContent === RAVI));
 const modeSelect = raviRow?.children?.[1];
 assert.ok(modeSelect, 'Ravi appears in the staff list with a mode selector');
-assert.equal(modeSelect.value, 'pending', 'a new email starts not approved');
+assert.equal(modeSelect.value, 'view', 'a new email starts in view mode');
 const options = modeSelect.children.map((o) => o.value);
 assert.deepEqual(options, ['pending', 'view', 'edit'], 'pending, view and edit are the choices');
 modeSelect.value = 'view';
@@ -208,6 +211,33 @@ assert.equal(getEl('#newOrderBtn').hidden, false, 'new staff can add orders');
 assert.match(getEl('#whoNote').textContent, /edit mode/);
 assert.equal(getEl('#ownerBtn').hidden, true, 'staff do not see the staff button');
 console.log('owner creates staff login; staff sign in and can add orders');
+
+// 5d. The owner removes a staff member: they are signed out and cannot open orders.
+getEl('#logoutBtn').handlers.click();
+signIn(OWNER_EMAIL, OWNER_PASSWORD);
+getEl('#ownerBtn').handlers.click();
+const removeRow = getEl('#staffList').children.find((row) => row.children.some((c) => c.textContent === PRIYA));
+const removeBtn = removeRow?.children?.find((c) => c.className === 'link removeStaff');
+assert.ok(removeBtn, 'each staff row has a Remove button');
+removeBtn.handlers.click();
+assert.ok(!(PRIYA in JSON.parse(store.get('gemstone-staff-approvals'))), 'staff removed from the list');
+// The password digest stays, so the removed email cannot sign in with its old password.
+assert.ok(PRIYA in JSON.parse(store.get('gemstone-staff-passwords')), 'removed password digest kept');
+assert.ok(!getEl('#staffList').children.some((row) => row.children.some((c) => c.textContent === PRIYA)), 'row gone from the list');
+// Re-adding a removed email is refused (use a different email).
+submitStaffForm(PRIYA, 'new-pass', true);
+assert.match(getEl('#staffError').textContent, /removed earlier/i);
+getEl('#logoutBtn').handlers.click();
+// The removed staff member cannot sign in with the old password...
+signIn(PRIYA, 'wrong-pass');
+assert.equal(getEl('#appView').hidden, true, 'removed staff do not open orders');
+// ...and even the right old password leaves them on the removed screen.
+signIn(PRIYA, 'priya-pass');
+assert.equal(getEl('#appView').hidden, true, 'removed staff stay out with the right old password');
+assert.equal(getEl('#pendingView').hidden, false, 'removed staff see the account-not-active screen');
+assert.match(getEl('#pendingNote').textContent, /removed/i);
+getEl('#pendingLogoutBtn').handlers.click();
+console.log('owner removes staff; removed staff cannot sign in');
 
 // 6. Signing out returns to the login screen and forgets the session.
 getEl('#logoutBtn').handlers.click();

@@ -160,10 +160,11 @@ label.check input { width: auto; margin: 0; }
 #staffMenu .sheet-panel { position: static; width: min(420px, 100%); max-height: 80vh; overflow-y: auto; border-radius: var(--radius); padding: 18px; background: var(--surface); border: 1px solid var(--border); color: var(--text); display: grid; gap: 10px; }
 #staffList label.check { margin-bottom: 4px; }
 
-/* Staff approval rows: name on the left, mode selector on the right. */
-.staffRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+/* Staff rows: name takes the left, then mode selector and Remove on the right. */
+.staffRow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .staffRow:last-child { border-bottom: none; }
-.staffRow > span { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.staffRow > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.removeStaff { flex: 0 0 auto; }
 #staffMenu .addStaff { border-top: 1px solid var(--border); padding-top: 12px; }
 #staffMenu .addStaff h3 { margin: 0 0 4px; font-size: 1rem; }
 #staffMenu .addStaff > .muted { margin: 0 0 8px; font-size: 0.85rem; }

@@ -454,14 +454,30 @@ function setSignedIn(name, owner) {
   else localStorage.removeItem(OWNER_KEY);
 }
 
-// Every name seen on this device is remembered so the owner can approve it.
+// A new email that signs in on this device needs no approval: it is approved
+// straight away, in view mode (read only). The owner can make it Edit or
+// remove it in Staff & permissions.
 function rememberName(name) {
   const staff = loadStaff();
   if (!(name in staff)) {
-    // Seen on this device, but not allowed in until the owner picks a mode.
-    staff[name] = 'pending';
+    staff[name] = 'view';
     saveStaff(staff);
   }
+}
+
+// Emails the owner removed keep their password digest but are not in the staff
+// list, so a correct old password gets them only as far as the inactive screen.
+const REMOVED_KEY = 'gemstone-staff-removed';
+function loadRemoved() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REMOVED_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+function isRemoved(email) {
+  return loadRemoved().includes(email);
 }
 
 function applyLogin() {
@@ -479,7 +495,7 @@ function applyLogin() {
   // Only the owner and edit-mode staff can add orders.
   $('#newOrderBtn').hidden = !canEditNow();
   if (user && !approved) {
-    $('#pendingNote').textContent = `${user} is signed in but not approved yet.`;
+    $('#pendingNote').textContent = `${user} has been removed or switched off by the owner.`;
   }
   if (signedIn) {
     const mode = owner ? 'owner · full access' : staffMode(user) === 'edit' ? 'edit mode' : 'view mode';
@@ -514,6 +530,12 @@ $('#loginForm').addEventListener('submit', (e) => {
     const staff = loadStaff();
     staff[email] = 'edit';
     saveStaff(staff);
+  } else if (isRemoved(email)) {
+    // Removed by the owner: correct password signs in to the account-not-active screen.
+    if (!checkPassword(email, password)) {
+      $('#loginError').textContent = 'Wrong email or password.';
+      return;
+    }
   } else {
     if (!checkPassword(email, password)) {
       $('#loginError').textContent = 'Wrong email or password.';
@@ -567,6 +589,10 @@ $('#addStaffForm').addEventListener('submit', (e) => {
     return;
   }
   const passwords = loadPasswords();
+  if (isRemoved(email)) {
+    err.textContent = 'This email was removed earlier. Use a different email.';
+    return;
+  }
   passwords[email] = digestPassword(password);
   savePasswords(passwords);
   staff[email] = form.get('canCreate') === 'on' ? 'edit' : 'view';
@@ -609,6 +635,23 @@ function renderStaff() {
       applyLogin();
     });
     row.append(select);
+    const remove = el('button', 'link removeStaff', 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', () => {
+      if (!confirm(`Remove staff ${name}? They will no longer be able to open the orders.`)) return;
+      const next = loadStaff();
+      // Keep the password digest so the removed email cannot sign in again with
+      // its old password. The owner can re-add it with a new password.
+      delete next[name];
+      saveStaff(next);
+      const removed = loadRemoved();
+      if (!removed.includes(name)) removed.push(name);
+      localStorage.setItem(REMOVED_KEY, JSON.stringify(removed));
+      if (currentUser() === name) setSignedIn(null);
+      renderStaff();
+      applyLogin();
+    });
+    row.append(remove);
     list.append(row);
   }
 }
