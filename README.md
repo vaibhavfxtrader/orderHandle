@@ -81,7 +81,7 @@ shared order list. `data.json` lives on the server, not on any device, and
 Server-Sent Events push new orders, stage ticks, and permission changes to every
 connected phone/tablet instantly — no reload needed.
 
-**Option 1: Render (recommended, one shared public link)**
+**Render (one shared public link, always-on)**
 
 1. Push this repo to GitHub.
 2. In Render, create a new "Web Service" from the repo.
@@ -94,15 +94,7 @@ connected phone/tablet instantly — no reload needed.
 6. Sign in as the owner, then create staff logins for each member in **Staff & permissions**.
 7. Any order created or stage ticked on one phone appears on all others immediately.
 
-**Option 2: Your own computer on the same Wi-Fi**
-
-1. Run `npm run seed` (first time only), then `npm start`.
-2. Find your computer's local IP (e.g. `192.168.1.42`).
-3. On every phone/tablet, open `http://<your-ip>:3000` on the same Wi-Fi network.
-4. All devices share the one `data.json` on your computer.
-
-> Your computer must stay on and on the same Wi-Fi for other devices to reach it.
-> For an always-on public link anyone can open from anywhere, use Option 1.
+Every member opens the same Render URL on their phone or tablet — no local Wi-Fi setup needed. All devices share one `data.json` on the server, and Server-Sent Events push updates to every screen instantly.
 
 ## Tests
 
