@@ -5,9 +5,11 @@
 Order tracking for gemstone cutting: orders are written with each stone's colour and
 per-shape size, then move through five production stages, ticked one at a time.
 
-The live GitHub Pages site opens with a sign-in screen and saves orders in your own
-browser. The Node app in this repo is the shared version: password accounts, staff
-permissions granted by the owner, and one order list for everyone.
+The live GitHub Pages site opens with a sign-in screen. With Supabase filled in
+`docs/config.js` it stores orders in the cloud and shares one list across phones
+and tablets; without it, it saves orders in your own browser. The Node app in this
+repo is the server-backed version with password accounts, staff permissions granted
+by the owner, and one order list for everyone.
 
 ## Stages
 
@@ -32,19 +34,20 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 
 | | Live site (`docs/`) | Node app |
 |---|---|---|
-| Sign-in | email + password, owner approves on the device | email + password |
-| Staff permissions | on that device: owner creates staff logins, sets mode, removes | owner creates staff logins, grants each permission, removes |
-| Shared order list | no — one list per browser/device | yes — one list for everyone on the server |
-| Needs a server | no | yes |
+| Sign-in | Supabase Auth (email + password); new accounts need owner approval | email + password |
+| Staff permissions | owner approves accounts and sets add-order / mark-stage permissions | owner creates staff logins, grants each permission, removes |
+| Shared order list | yes via Supabase when `docs/config.js` is filled; otherwise no — one list per browser/device | yes — one list for everyone on the server |
+| Needs a server | no (Supabase is the backend) | yes |
 
-> The GitHub Pages site is static and stores data per browser. It cannot share
-> data across phones. Use the Node app (below) for one shared list.
+> Without Supabase configured, the Pages site is a per-browser fallback and does
+> not share data. Fill in `docs/config.js` (project URL + anon key) to turn on the
+> shared cloud mode. The service_role key must never be placed in `docs/`.
 
-## Roles (Node app)
+## Roles
 
-- **Owner** — creates staff logins (email + password), approves or switches them off, grants permissions, and has full access.
-- **Staff (new)** — sign in with the email and password created by the owner. The login is approved as soon as the owner creates it and starts view-only; the owner can tick **Allow this staff member to add new orders** while creating it.
-- The owner controls **Approved**, **Mark stages**, and **Create orders** separately in Staff & permissions. A staff member can be allowed to mark stages without being allowed to create orders. All approved accounts use the same server-backed order list.
+- **Owner** — creates/steps in for staff, approves or switches accounts off, grants permissions, and has full access. On GitHub Pages the owner account is provisioned once (see below); on the Node app the owner is seeded from `OWNER_USER` / `OWNER_PASS`.
+- **Staff** — sign in with an email and password. On GitHub Pages a new account starts unapproved and read-only; the owner approves it in **Staff & permissions** and chooses whether they can add orders, mark stages, or both. On the Node app the owner creates the login and sets permissions directly.
+- Owners control **Approved**, **Mark stages**, and **Create orders** separately. A staff member can be allowed to mark stages without being allowed to create orders. All approved accounts on a given backend share the same order list.
 
 ## Running it
 
@@ -93,10 +96,74 @@ The owner is seeded before the server starts. `PORT`, `DB_PATH`, `DATA_DIR`,
    Environment) and redeploy. Keep the service_role key secret — never expose it
    to the browser.
 
+## GitHub Pages + Supabase (static, shared)
+
+Use this when you want the public Pages site to share one order list without
+running the Node server.
+
+1. Create a Supabase project. In the SQL Editor run `supabase/pages-schema.sql`
+   (creates `profiles`, `orders`, the signup trigger, RLS policies, and adds both
+   tables to the realtime publication). It is standalone; you do not need
+   `supabase/schema.sql` for the Pages app.
+2. Enable Email authentication (Authentication > Providers). For easy sign-ups,
+   turn off "Confirm email"; otherwise users must confirm before signing in.
+3. Copy the Project URL and the **anon (publishable)** key from Settings > API into
+   `docs/config.js`:
+
+   ```js
+   window.SUPABASE_CONFIG = {
+     url: "https://YOUR-PROJECT.supabase.co",
+     anonKey: "YOUR-ANON-KEY",
+   };
+   ```
+
+   Commit and push that file so Pages serves it. The anon key is designed to be
+   public; RLS protects the data. Never put the service_role key in the browser or
+   in this file.
+4. Provision the owner once. Sign up (or add) the owner's account in
+   Authentication > Users, then run:
+
+   ```sql
+   insert into public.profiles (id, email, username, role, can_mark, can_upload, approved)
+   select id, email, email, 'owner', true, true, true
+   from auth.users
+   where email = 'owner@example.com'
+   on conflict (id) do update
+     set role = 'owner', approved = true, can_mark = true, can_upload = true;
+   ```
+
+   Replace the email. Without an owner profile, nobody can approve staff.
+5. Open the Pages URL. Everyone signs in with email + password. New accounts are
+   read-only and "waiting for approval"; the owner approves them and toggles
+   permissions in **Staff & permissions**. Changes appear on other devices via
+   Supabase realtime, and refresh on focus/visibility if realtime is unavailable.
+6. If live updates do not arrive, check Authentication > Database > Realtime (or
+   rerun the `alter publication` lines from `pages-schema.sql`) so `orders` and
+   `profiles` are published.
+
+Notes:
+
+- The Pages app cannot create auth users with the anon key, so staff accounts are
+  created on the sign-in page (self sign-up) or in the Supabase dashboard, then
+  approved by the owner. The old local "create staff login" form only exists in
+  per-browser fallback mode.
+- RLS blocks staff from editing their own profile, so they cannot escalate their
+  role or permissions. Only the owner has a profile-update policy.
+- Writes are also enforced by RLS: add orders needs `can_upload`, ticking stages
+  needs `can_mark`, and only the owner can delete.
+- The old per-browser data is not migrated automatically. Export the browser
+  backup, then import it while signed in (it inserts orders that are not already
+  present by order number + creation time).
+
 ## Hosting
 
-`render.yaml` deploys this to Render's free tier. Render generates the owner
+`render.yaml` deploys the Node app to Render's free tier. Render generates the owner
 password once and shows it in the service's Environment tab.
+
+For the static site, publish the `docs/` folder with GitHub Pages: repository
+Settings > Pages > Source "Deploy from a branch", branch `main`, folder `/docs`.
+Fill in `docs/config.js` before relying on it for shared data (see the Supabase
+Pages section above).
 
 ### Sharing across phones and tablets
 

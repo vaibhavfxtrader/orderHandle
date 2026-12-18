@@ -7,17 +7,23 @@ const STAGES = [
   { key: 'ready', label: 'Ready' },
 ];
 
+// Public Supabase settings from config.js. When they are empty the page falls
+// back to the old per-browser localStorage mode.
+const CONFIG = window.SUPABASE_CONFIG || {};
+const USE_SUPABASE = Boolean(CONFIG.url && CONFIG.anonKey);
+let supabase = null;
+let session = null;
+let profile = null;
+
 const STORAGE_KEY = 'gemstone-orders-v1';
 const LOGIN_KEY = 'gemstone-login-name';
-// Staff approvals live on this device: the owner ticks who may open the orders.
+// Staff approvals live on this device in local mode: the owner ticks who may open the orders.
 const STAFF_KEY = 'gemstone-staff-approvals';
 const OWNER_KEY = 'gemstone-owner';
+// The local-mode owner email, set when the first account is created on that device.
+const OWNER_EMAIL_KEY = 'gemstone-owner-email';
 // Passwords for accounts created on this device (a digest, never plain text).
 const PASS_KEY = 'gemstone-staff-passwords';
-// The owner's fixed account for the static Pages build. Signing in with these
-// credentials gives the owner role; everyone else is staff until approved.
-const OWNER_EMAIL = 'vaibhavaiwebsite@gmail.com';
-const OWNER_PASSWORD = 'admin123@Ji';
 // Orders saved before the Raw cutting stage used the old five-step numbering.
 const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
 
@@ -58,15 +64,101 @@ function migrateStageLayout(list) {
   return migrated;
 }
 
-let orders = migrateStageLayout(loadOrders());
+let orders = [];
+orders = USE_SUPABASE ? [] : migrateStageLayout(loadOrders());
 
-// The order list is shared by owner and staff on this device: whenever it changes
-// — here, in another tab, or when a different person signs in — every view redraws
-// from the same stored list. No per-user copy of the orders exists.
-function refreshOrders() {
+// Persist the local list. In Supabase mode each mutation writes its own row and
+// updates this in-memory copy, so this only keeps the array in sync.
+function saveOrders(next) {
+  orders = next;
+  if (USE_SUPABASE) return;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+  localStorage.setItem(STORAGE_LAYOUT_KEY, String(STAGES.length));
+}
+
+async function refreshOrders() {
+  if (USE_SUPABASE) {
+    const { data, error } = await supabase.from('orders').select('*').order('id');
+    if (error) {
+      $('#storageNote').textContent = `Could not load orders: ${error.message}`;
+      return;
+    }
+    orders = (data ?? []).map(rowToOrder);
+    renderOrders();
+    return;
+  }
   orders = migrateStageLayout(loadOrders());
   if (!$('#appView').hidden) renderOrders();
 }
+// ---- Supabase auth and live updates ----
+
+let profileError = '';
+
+async function loadProfile() {
+  if (!session) return;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', session.user.id)
+    .single();
+  if (error) {
+    profile = null;
+    profileError = error.message;
+    return;
+  }
+  profile = data;
+  profileError = '';
+}
+
+function initBackend() {
+  if (!USE_SUPABASE) return Promise.resolve();
+  supabase = window.supabase.createClient(CONFIG.url, CONFIG.anonKey, {
+    auth: { persistSession: true, detectSessionInUrl: false },
+  });
+
+  return supabase.auth.getSession().then(({ data: { session: current } }) => {
+    session = current;
+    if (current) {
+      return loadProfile().then(() => {
+        applyLogin();
+        if (profile?.approved && !profile.removed) refreshOrders();
+      });
+    }
+    applyLogin();
+  }).then(() => {
+    supabase.auth.onAuthStateChange((_event, next) => {
+      session = next;
+      if (next) {
+        loadProfile().then(() => {
+          applyLogin();
+          if (profile?.approved && !profile.removed) refreshOrders();
+        });
+      } else {
+        profile = null;
+        profileError = '';
+        orders = [];
+        applyLogin();
+      }
+    });
+
+    supabase.channel('orders-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+        if (session) refreshOrders();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        if (session) loadProfile().then(() => applyLogin());
+      })
+      .subscribe();
+  });
+}
+
+function updateBanner() {
+  const banner = $('#sharedBanner');
+  if (banner && USE_SUPABASE) {
+    banner.textContent = '✓ Orders are stored in Supabase and sync across devices when you are signed in.';
+  }
+}
+
 // Optional hooks: the app also runs in a minimal test sandbox without them.
 if (typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (e) => {
@@ -142,11 +234,6 @@ $('#pcsDialog').addEventListener('click', (e) => {
   if (e.target.id === 'pcsDialog') closePcsDialog(null);
 });
 
-function saveOrders(orders) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
-  localStorage.setItem(STORAGE_LAYOUT_KEY, String(STAGES.length));
-}
-
 function nextOrderNo() {
   const highest = orders.reduce((max, o) => Math.max(max, Number(String(o.orderNo).replace(/\D/g, '')) || 0), 0);
   return `ORD-${String(highest + 1).padStart(4, '0')}`;
@@ -165,11 +252,62 @@ const totalPcs = (order) => order.lines.reduce((sum, l) => sum + l.pcs, 0);
 const lineSize = (order, line) => line.size ?? order.size ?? '';
 const orderSizes = (order) => [...new Set(order.lines.map((l) => lineSize(order, l)).filter(Boolean))];
 
+// ---- Supabase row mapping (database snake_case <-> app camelCase) ----
+
+function rowToOrder(row) {
+  return {
+    id: row.id,
+    orderNo: row.order_no,
+    customer: row.customer,
+    color: row.color,
+    size: row.size,
+    notes: row.notes,
+    urgent: !!row.urgent,
+    stage: row.stage,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lines: (row.lines ?? []).map((l) => ({
+      shape: l.shape,
+      size: l.size,
+      pcs: l.pcs,
+      fancy: l.fancy ?? null,
+    })),
+    events: (row.events ?? []).map((e) => ({
+      stage: e.stage,
+      at: e.at,
+      pcs: e.pcs,
+      worker: e.worker,
+    })),
+  };
+}
+
+function orderToRow(order, includeId = true) {
+  const row = {
+    order_no: order.orderNo,
+    customer: order.customer,
+    color: order.color,
+    size: order.size,
+    notes: order.notes,
+    urgent: !!order.urgent,
+    stage: order.stage,
+    created_at: order.createdAt,
+    updated_at: order.updatedAt,
+    lines: order.lines,
+    events: order.events,
+  };
+  if (includeId) row.id = order.id;
+  return row;
+}
+
+function orderInsertRow(order) {
+  return { ...orderToRow(order, false), created_by: session.user.id };
+}
+
 // ---------- views ----------
 
 function show(view) {
   // Orders can only be added after a password sign-in with edit rights.
-  if (view === 'new' && !canEditNow()) return;
+  if (view === 'new' && !canAddNow()) return;
   $('#appView').hidden = view !== 'app';
   $('#newView').hidden = view !== 'new';
   document.querySelectorAll('.tab').forEach((tab) => {
@@ -391,7 +529,12 @@ $('#drawDialog').addEventListener('click', (e) => {
 });
 
 function currentUser() {
+  if (USE_SUPABASE) return profile?.email || session?.user?.email || '';
   return (localStorage.getItem(LOGIN_KEY) ?? '').trim();
+}
+
+function ownerEmail() {
+  return (localStorage.getItem(OWNER_EMAIL_KEY) ?? '').trim().toLowerCase();
 }
 
 // Small DJB2-style digest so the password is not stored as plain text.
@@ -428,12 +571,16 @@ function checkPassword(email, password) {
 }
 
 function isOwner() {
-  return localStorage.getItem(OWNER_KEY) === '1';
+  if (USE_SUPABASE) return profile?.role === 'owner';
+  const user = currentUser();
+  return Boolean(user) && (
+    localStorage.getItem(OWNER_KEY) === '1' ||
+    ownerEmail() === user.toLowerCase()
+  );
 }
 
 // Any email typed in is matched without case or surrounding spaces.
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
-const isOwnerEmail = (email) => normalizeEmail(email) === OWNER_EMAIL; 
 
 function loadStaff() {
   try {
@@ -458,10 +605,34 @@ function staffMode(name) {
 }
 
 function isApproved(name) {
+  if (USE_SUPABASE) {
+    const email = (name || currentUser()).trim().toLowerCase();
+    return Boolean(
+      profile &&
+      profile.email &&
+      profile.email.toLowerCase() === email &&
+      profile.approved &&
+      !profile.removed
+    );
+  }
   return Boolean(name) && staffMode(name) !== null;
 }
 
+function canAddNow() {
+  if (USE_SUPABASE) return isOwner() || Boolean(profile?.can_upload);
+  return canEditNowLocal();
+}
+
+function canTickNow() {
+  if (USE_SUPABASE) return isOwner() || Boolean(profile?.can_mark);
+  return canEditNowLocal();
+}
+
 function canEditNow() {
+  return canAddNow() || canTickNow();
+}
+
+function canEditNowLocal() {
   const user = currentUser();
   return Boolean(user) && (isOwner() || staffMode(user) === 'edit');
 }
@@ -511,18 +682,101 @@ function applyLogin() {
   $('#newView').hidden = true;
   $('#logoutBtn').hidden = !user;
   $('#ownerBtn').hidden = !owner;
-  // Only the owner and edit-mode staff can add orders.
-  $('#newOrderBtn').hidden = !canEditNow();
+  // Only the owner and staff permitted to add orders can open the new-order form.
+  $('#newOrderBtn').hidden = !canAddNow();
   if (user && !approved) {
-    $('#pendingNote').textContent = `${user} has been removed or switched off by the owner.`;
+    $('#pendingNote').textContent = USE_SUPABASE
+      ? (profile?.removed
+        ? 'Your account was removed or switched off by the owner.'
+        : profileError
+          ? `Could not load your account: ${profileError}`
+          : 'Your account is waiting for the owner to approve it. Ask them to switch it on in Staff & permissions.')
+      : `${user} has been removed or switched off by the owner.`;
   }
   if (signedIn) {
-    const mode = owner ? 'owner · full access' : staffMode(user) === 'edit' ? 'edit mode' : 'view mode';
+    let mode;
+    if (owner) mode = 'owner · full access';
+    else if (USE_SUPABASE) {
+      const perms = [];
+      if (profile?.can_upload) perms.push('add orders');
+      if (profile?.can_mark) perms.push('mark stages');
+      mode = perms.length ? perms.join(' · ') : 'view only';
+    } else {
+      mode = staffMode(user) === 'edit' ? 'edit mode' : 'view mode';
+    }
     $('#whoNote').textContent = `${user} · ${mode}`;
   }
 }
 
-$('#loginForm').addEventListener('submit', (e) => {
+$('#showSignupBtn').addEventListener('click', () => {
+  $('#loginForm').hidden = true;
+  $('#signupForm').hidden = false;
+  $('#signupError').textContent = '';
+});
+
+$('#showLoginBtn').addEventListener('click', () => {
+  $('#signupForm').hidden = true;
+  $('#loginForm').hidden = false;
+  $('#loginError').textContent = '';
+});
+
+$('#signupForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  const email = normalizeEmail(form.get('username'));
+  const password = String(form.get('password') ?? '');
+  $('#signupError').textContent = '';
+  if (!email) {
+    $('#signupError').textContent = 'Enter your email to create an account.';
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    $('#signupError').textContent = 'Enter a valid email address.';
+    return;
+  }
+  if (password.length < 6) {
+    $('#signupError').textContent = 'Password must be at least 6 characters.';
+    return;
+  }
+  if (USE_SUPABASE) {
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      $('#signupError').textContent = error.message;
+      return;
+    }
+    if (data.session) {
+      session = data.session;
+      await loadProfile();
+      applyLogin();
+      if (profile?.approved && !profile.removed) await refreshOrders();
+    } else {
+      $('#signupError').textContent = 'Account created. Confirm your email if required, then sign in and ask the owner to approve it.';
+    }
+    e.target.reset();
+    return;
+  }
+  // Local mode: this browser's first account becomes the owner.
+  const passwords = loadPasswords();
+  if (email in passwords) {
+    $('#signupError').textContent = 'That email already has a login. Sign in instead.';
+    return;
+  }
+  passwords[email] = digestPassword(password);
+  savePasswords(passwords);
+  const staff = loadStaff();
+  staff[email] = 'view';
+  saveStaff(staff);
+  if (!localStorage.getItem(OWNER_EMAIL_KEY)) {
+    localStorage.setItem(OWNER_EMAIL_KEY, email);
+    localStorage.setItem(OWNER_KEY, '1');
+  }
+  setSignedIn(email, email === ownerEmail());
+  applyLogin();
+  refreshOrders();
+  e.target.reset();
+});
+
+$('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
   const email = normalizeEmail(form.get('username'));
@@ -539,17 +793,24 @@ $('#loginForm').addEventListener('submit', (e) => {
     $('#loginError').textContent = 'Enter your password to sign in.';
     return;
   }
-  // The owner is recognised by their own email + password; there is no box to tick.
-  const owner = isOwnerEmail(email);
-  if (owner) {
-    if (password !== OWNER_PASSWORD) {
+  if (USE_SUPABASE) {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
       $('#loginError').textContent = 'Wrong email or password.';
       return;
     }
-    const staff = loadStaff();
-    staff[email] = 'edit';
-    saveStaff(staff);
-  } else if (isRemoved(email)) {
+    const { data: { session: next } } = await supabase.auth.getSession();
+    session = next;
+    await loadProfile();
+    applyLogin();
+    if (profile?.approved && !profile.removed) await refreshOrders();
+    $('#loginError').textContent = '';
+    e.target.reset();
+    return;
+  }
+  // The owner is recognised by the owner email stored on this device; everyone
+  // else needs a password recorded on this device.
+  if (isRemoved(email)) {
     // Removed by the owner: correct password signs in to the account-not-active screen.
     if (!checkPassword(email, password)) {
       $('#loginError').textContent = 'Wrong email or password.';
@@ -562,29 +823,47 @@ $('#loginForm').addEventListener('submit', (e) => {
     }
     rememberName(email);
   }
-  setSignedIn(email, owner);
+  setSignedIn(email, isOwner());
   $('#loginError').textContent = '';
   e.target.reset();
   applyLogin();
   refreshOrders();
 });
 
-$('#logoutBtn').addEventListener('click', () => {
-  setSignedIn(null);
-  applyLogin();
+$('#logoutBtn').addEventListener('click', async () => {
+  if (USE_SUPABASE) {
+    await supabase.auth.signOut();
+    session = null;
+    profile = null;
+    orders = [];
+    applyLogin();
+  } else {
+    setSignedIn(null);
+    applyLogin();
+  }
 });
 
-$('#pendingLogoutBtn').addEventListener('click', () => {
-  setSignedIn(null);
-  applyLogin();
+$('#pendingLogoutBtn').addEventListener('click', async () => {
+  if (USE_SUPABASE) {
+    await supabase.auth.signOut();
+    session = null;
+    profile = null;
+    orders = [];
+    applyLogin();
+  } else {
+    setSignedIn(null);
+    applyLogin();
+  }
 });
 
 // ---------- owner: create staff logins and grant permissions on this device ----------
 
-// The owner creates a staff login: records the password (as a digest) and the
-// permissions, so the staff member can sign in right away.
+// The owner creates a staff login on this device (local mode only). In Supabase
+// mode accounts are created on the sign-in page or in the Supabase dashboard,
+// and this form is hidden.
 $('#addStaffForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (USE_SUPABASE) return;
   const form = new FormData(e.target);
   const email = normalizeEmail(form.get('username'));
   const password = String(form.get('password') ?? '');
@@ -598,7 +877,7 @@ $('#addStaffForm').addEventListener('submit', (e) => {
     err.textContent = 'Password must be at least 6 characters.';
     return;
   }
-  if (isOwnerEmail(email)) {
+  if (email === ownerEmail()) {
     err.textContent = 'That email is the owner account.';
     return;
   }
@@ -614,20 +893,24 @@ $('#addStaffForm').addEventListener('submit', (e) => {
   }
   passwords[email] = digestPassword(password);
   savePasswords(passwords);
-  staff[email] = form.get('canCreate') === 'on' ? 'edit' : 'view';
+  staff[email] = form.get('canCreate') === 'on' || form.get('canMark') === 'on' ? 'edit' : 'view';
   saveStaff(staff);
   e.target.reset();
   renderStaff();
   applyLogin();
 });
 
-function renderStaff() {
+async function renderStaff() {
+  if (USE_SUPABASE) {
+    await renderSupabaseStaff();
+    return;
+  }
   const list = $('#staffList');
   list.replaceChildren();
   const staff = loadStaff();
   // The owner always has full access, so only staff emails are listed.
   const names = Object.keys(staff)
-    .filter((name) => !isOwnerEmail(name))
+    .filter((name) => name !== ownerEmail())
     .sort((a, b) => a.localeCompare(b));
   if (names.length === 0) {
     list.append(el('p', 'muted', 'No staff logins yet.'));
@@ -673,6 +956,77 @@ function renderStaff() {
     row.append(remove);
     list.append(row);
   }
+}
+
+async function renderSupabaseStaff() {
+  const list = $('#staffList');
+  list.replaceChildren();
+  const { data, error } = await supabase.from('profiles').select('*').order('created_at');
+  if (error) {
+    list.append(el('p', 'muted', `Could not load staff: ${error.message}`));
+    return;
+  }
+  const people = (data ?? []).filter((p) => p.role !== 'owner');
+  const owner = (data ?? []).find((p) => p.role === 'owner');
+  if (owner) list.append(el('p', 'muted', `Owner: ${owner.email}`));
+  if (people.length === 0) {
+    list.append(el('p', 'muted', 'No staff accounts yet. Ask people to create an account on the sign-in page, then approve them here.'));
+    return;
+  }
+  for (const person of people) {
+    const row = el('div', 'staffRow');
+    const info = el('div', 'staffInfo');
+    info.append(el('strong', null, person.email || person.username));
+    info.append(el('span', 'muted', person.removed
+      ? 'Removed'
+      : person.approved ? 'Active' : 'Waiting for approval'));
+    row.append(info);
+
+    const addSel = el('select', 'modeSelect');
+    addSel.setAttribute('aria-label', `Allow ${person.email} to add orders`);
+    for (const [value, label] of [['no', 'No'], ['yes', 'Yes']]) {
+      const option = el('option', null, label);
+      option.value = value;
+      addSel.append(option);
+    }
+    addSel.value = person.can_upload ? 'yes' : 'no';
+    addSel.addEventListener('change', () => updateProfile(person.id, { can_upload: addSel.value === 'yes' }));
+
+    const tickSel = el('select', 'modeSelect');
+    tickSel.setAttribute('aria-label', `Allow ${person.email} to mark stages`);
+    for (const [value, label] of [['no', 'No'], ['yes', 'Yes']]) {
+      const option = el('option', null, label);
+      option.value = value;
+      tickSel.append(option);
+    }
+    tickSel.value = person.can_mark ? 'yes' : 'no';
+    tickSel.addEventListener('change', () => updateProfile(person.id, { can_mark: tickSel.value === 'yes' }));
+
+    row.append(addSel, tickSel);
+
+    const action = el('button', 'link removeStaff', person.approved && !person.removed ? 'Remove' : 'Reinstate');
+    action.type = 'button';
+    action.addEventListener('click', async () => {
+      const remove = person.approved && !person.removed;
+      if (!confirm(`${remove ? 'Remove' : 'Reinstate'} ${person.email}?`)) return;
+      const patch = remove ? { removed: true } : { removed: false, approved: true };
+      const { error } = await supabase.from('profiles').update(patch).eq('id', person.id);
+      if (error) alert(`Could not update: ${error.message}`);
+      await renderSupabaseStaff();
+      applyLogin();
+      await refreshOrders();
+    });
+    row.append(action);
+    list.append(row);
+  }
+}
+
+async function updateProfile(id, patch) {
+  const { error } = await supabase.from('profiles').update(patch).eq('id', id);
+  if (error) alert(`Could not update permissions: ${error.message}`);
+  await renderSupabaseStaff();
+  applyLogin();
+  await refreshOrders();
 }
 
 $('#ownerBtn').addEventListener('click', () => {
@@ -723,8 +1077,9 @@ function renderOrders() {
   for (const order of shown) list.append(renderOrder(order));
 
   const total = orders.reduce((sum, o) => sum + totalPcs(o), 0);
-  $('#storageNote').textContent =
-    `${orders.length} order${orders.length === 1 ? '' : 's'} · ${total} pcs · saved in this browser`;
+  $('#storageNote').textContent = USE_SUPABASE
+    ? `${orders.length} order${orders.length === 1 ? '' : 's'} · ${total} pcs · synced in Supabase`
+    : `${orders.length} order${orders.length === 1 ? '' : 's'} · ${total} pcs · saved in this browser`;
 }
 
 function renderOrder(order) {
@@ -794,7 +1149,7 @@ function renderOrder(order) {
       : 'Waiting for Cutting';
 
   const actions = card.querySelector('.orderActions');
-  const canEditOrder = canEditNow();
+  const canEditOrder = canTickNow();
   if (!complete && !canEditOrder) {
     actions.append(el('span', 'muted viewNote', 'View only'));
   }
@@ -808,28 +1163,61 @@ function renderOrder(order) {
       order.stage += 1;
       order.updatedAt = new Date().toISOString();
       order.events.push({ stage: order.stage, at: order.updatedAt, pcs, worker });
-      saveOrders(orders);
+      if (USE_SUPABASE) {
+        const { error } = await supabase.from('orders')
+          .update({ stage: order.stage, updated_at: order.updatedAt, events: order.events })
+          .eq('id', order.id);
+        if (error) {
+          alert(`Could not save: ${error.message}`);
+          await refreshOrders();
+          return;
+        }
+      } else {
+        saveOrders(orders);
+      }
       renderOrders();
     });
-    const revert = el('button', 'ghost', 'Untick last');
-    revert.hidden = order.stage <= 1;
-    revert.addEventListener('click', () => {
-      if (!confirm(`Untick stage ${order.stage}: "${STAGES[order.stage - 1].label}"?`)) return;
-      const removed = order.stage;
-      order.stage -= 1;
-      order.updatedAt = new Date().toISOString();
-      const idx = order.events.map((e) => e.stage).lastIndexOf(removed);
-      if (idx >= 0) order.events.splice(idx, 1);
-      saveOrders(orders);
-      renderOrders();
-    });
-    actions.append(advance, revert);
+    actions.append(advance);
+    if (isOwner()) {
+      const revert = el('button', 'ghost', 'Untick last');
+      revert.hidden = order.stage <= 1;
+      revert.addEventListener('click', async () => {
+        if (!confirm(`Untick stage ${order.stage}: "${STAGES[order.stage - 1].label}"?`)) return;
+        const removed = order.stage;
+        order.stage -= 1;
+        order.updatedAt = new Date().toISOString();
+        const idx = order.events.map((e) => e.stage).lastIndexOf(removed);
+        if (idx >= 0) order.events.splice(idx, 1);
+        if (USE_SUPABASE) {
+          const { error } = await supabase.from('orders')
+            .update({ stage: order.stage, updated_at: order.updatedAt, events: order.events })
+            .eq('id', order.id);
+          if (error) {
+            alert(`Could not save: ${error.message}`);
+            await refreshOrders();
+            return;
+          }
+        } else {
+          saveOrders(orders);
+        }
+        renderOrders();
+      });
+      actions.append(revert);
+    }
   }
 
   if (isOwner()) {
     const del = el('button', 'danger', 'Delete');
-    del.addEventListener('click', () => {
+    del.addEventListener('click', async () => {
       if (!confirm(`Delete ${order.orderNo} permanently?`)) return;
+      if (USE_SUPABASE) {
+        const { error } = await supabase.from('orders').delete().eq('id', order.id);
+        if (error) {
+          alert(`Could not delete: ${error.message}`);
+          await refreshOrders();
+          return;
+        }
+      }
       orders = orders.filter((o) => o.id !== order.id);
       saveOrders(orders);
       renderOrders();
@@ -857,7 +1245,7 @@ function addLineRow(shape = '', size = '', pcs = '') {
 $('#addLineBtn').addEventListener('click', () => addLineRow());
 
 $('#newOrderBtn').addEventListener('click', () => {
-  if (!canEditNow()) return;
+  if (!canAddNow()) return;
   $('#newOrderForm').reset();
   $('#lineRows').replaceChildren();
   addLineRow('', '', '');
@@ -870,11 +1258,11 @@ document.querySelectorAll('[data-close]').forEach((btn) =>
   btn.addEventListener('click', () => show('app'))
 );
 
-$('#newOrderForm').addEventListener('submit', (e) => {
+$('#newOrderForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#newError').textContent = '';
-  if (!canEditNow()) {
-    $('#newError').textContent = 'Sign in with an account that can edit orders. View-only staff cannot add orders.';
+  if (!canAddNow()) {
+    $('#newError').textContent = 'Sign in with an account that can add orders. View-only staff cannot add orders.';
     return;
   }
   const form = new FormData(e.target);
@@ -899,7 +1287,7 @@ $('#newOrderForm').addEventListener('submit', (e) => {
   }
 
   const now = new Date().toISOString();
-  orders.push({
+  const order = {
     id: Date.now(),
     orderNo: nextOrderNo(),
     customer: String(form.get('customer') ?? '').trim().slice(0, 120),
@@ -912,8 +1300,18 @@ $('#newOrderForm').addEventListener('submit', (e) => {
     updatedAt: now,
     lines: lines.map((l) => ({ ...l, size: l.size.slice(0, 40) })),
     events: [{ stage: 1, at: now }],
-  });
-  saveOrders(orders);
+  };
+  if (USE_SUPABASE) {
+    const { data, error } = await supabase.from('orders').insert(orderInsertRow(order)).select().single();
+    if (error) {
+      $('#newError').textContent = `Could not save order: ${error.message}`;
+      return;
+    }
+    orders.push(rowToOrder(data));
+  } else {
+    orders.push(order);
+    saveOrders(orders);
+  }
   show('app');
 });
 
@@ -936,10 +1334,34 @@ $('#importFile').addEventListener('change', async (e) => {
   e.target.value = '';
   if (!file) return;
   try {
-    const incoming = JSON.parse(await file.text());
-    if (!Array.isArray(incoming)) throw new Error('That file is not an order backup.');
+    const incomingOrders = JSON.parse(await file.text());
+    if (!Array.isArray(incomingOrders)) throw new Error('That file is not an order backup.');
+    if (USE_SUPABASE) {
+      const known = new Set(orders.map((o) => `${o.orderNo}|${o.createdAt}`));
+      const missing = incomingOrders.filter(
+        (o) => o && !known.has(`${o.orderNo}|${o.createdAt}`)
+      );
+      if (missing.length === 0) return alert('Nothing new to import.');
+      if (!confirm(`Import ${missing.length} order(s) from this backup?`)) return;
+      for (const incoming of missing) {
+        const row = orderInsertRow({
+          ...incoming,
+          createdAt: incoming.createdAt || new Date().toISOString(),
+          updatedAt: incoming.updatedAt || incoming.createdAt || new Date().toISOString(),
+        });
+        const { data, error } = await supabase.from('orders').insert(row).select().single();
+        if (error) {
+          alert(`Import stopped at ${incoming.orderNo}: ${error.message}`);
+          await refreshOrders();
+          return;
+        }
+        orders.push(rowToOrder(data));
+      }
+      renderOrders();
+      return;
+    }
     const known = new Set(orders.map((o) => o.id));
-    const added = incoming.filter((o) => o && !known.has(o.id));
+    const added = incomingOrders.filter((o) => o && !known.has(o.id));
     if (added.length === 0) return alert('Nothing new to import.');
     if (!confirm(`Import ${added.length} order(s) from this backup?`)) return;
     orders = orders.concat(added);
@@ -950,5 +1372,16 @@ $('#importFile').addEventListener('change', async (e) => {
   }
 });
 
-applyLogin();
-refreshOrders();
+updateBanner();
+$('#addStaffForm').hidden = USE_SUPABASE;
+$('#supabaseStaffNote').hidden = !USE_SUPABASE;
+
+if (USE_SUPABASE) {
+  initBackend().catch((err) => {
+    profileError = err.message;
+    applyLogin();
+  });
+} else {
+  applyLogin();
+  refreshOrders();
+}

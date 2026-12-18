@@ -25,7 +25,7 @@ assert.ok(html.includes('id="pendingView"'), 'missing pending approval view');
 assert.ok(html.includes('id="logoutBtn"'), 'missing sign out button');
 assert.ok(html.includes('id="addStaffForm"'), 'missing create staff login form');
 assert.ok(/name="canCreate"[^>]*checked/.test(html), 'add-order permission should be ticked by default');
-assert.ok(src.includes(`'${OWNER_EMAIL}'`), 'owner email is set in the page');
+assert.ok(src.includes('localStorage.setItem(OWNER_EMAIL_KEY, email)'), 'first local account provisions the owner email');
 
 function makeEl(tag = 'div') {
   const node = {
@@ -108,7 +108,23 @@ assert.equal(getEl('#appView').hidden, true, 'orders should be hidden when signe
 assert.equal(getEl('#logoutBtn').hidden, true, 'sign out hidden when signed out');
 console.log('starts on the sign-in screen');
 
-// 3. Staff signing in with email + password need no approval: it opens in view mode.
+// 3. In local fallback mode the first account created on this browser becomes
+// its owner; later sign-ins are staff accounts and default to view-only.
+function signUp(email, password) {
+  globalThis.FormData = class {
+    get(n) {
+      if (n === 'username') return email;
+      if (n === 'password') return password;
+      return null;
+    }
+  };
+  getEl('#signupForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
+}
+signUp(OWNER_EMAIL, OWNER_PASSWORD);
+assert.equal(store.get('gemstone-owner-email'), OWNER_EMAIL, 'first signup provisions owner');
+assert.equal(store.get('gemstone-owner'), '1', 'first account is marked as owner');
+assert.equal(getEl('#appView').hidden, false, 'owner opens orders after signup');
+getEl('#logoutBtn').handlers.click();
 signIn(RAVI, 'ravi-pass');
 assert.equal(store.get('gemstone-login-name'), RAVI, 'email remembered on this device');
 assert.equal(getEl('#pendingView').hidden, true, 'no waiting screen for staff');
@@ -121,7 +137,7 @@ console.log('staff sign in needs no approval (view mode)');
 // 4. The owner signs in with the owner email + password (no checkbox).
 getEl('#logoutBtn').handlers.click();
 signIn(OWNER_EMAIL, OWNER_PASSWORD);
-assert.equal(store.get('gemstone-owner'), '1', 'owner remembered on this device');
+assert.equal(store.get('gemstone-owner-email'), OWNER_EMAIL, 'owner email remembered on this device');
 assert.equal(getEl('#appView').hidden, false, 'owner opens the orders');
 assert.equal(getEl('#ownerBtn').hidden, false, 'owner sees the staff button');
 assert.equal(getEl('#newOrderBtn').hidden, false, 'owner can add orders');
@@ -279,7 +295,7 @@ console.log('correct password signs in');
 getEl('#logoutBtn').handlers.click();
 assert.match(src, /applyLogin\(\);/, 'login must be applied on load');
 assert.match(src, /if \(signedIn\)/, 'signed-in check present');
-assert.match(src, /view === 'new' && !canEditNow\(\)/, 'new-order view is gated on edit rights');
+assert.match(src, /view === 'new' && !canAddNow\(\)/, 'new-order view is gated on create permission');
 getEl('#newOrderBtn').handlers.click();
 assert.equal(getEl('#newView').hidden, true, 'order form does not open while signed out');
 console.log('order form is blocked without sign-in');

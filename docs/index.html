@@ -36,6 +36,17 @@
         <p class="error" id="loginError" role="alert"></p>
         <button type="submit" class="primary">Sign in</button>
       </form>
+      <button type="button" class="ghost" id="showSignupBtn">New here? Create an account</button>
+
+      <form id="signupForm" hidden>
+        <h3>Create an account</h3>
+        <p class="muted">New accounts are read-only until the owner approves them.</p>
+        <label>Email * <input name="username" type="email" required maxlength="120" autocomplete="username" placeholder="you@example.com" /></label>
+        <label>Password * <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" /></label>
+        <p class="error" id="signupError" role="alert"></p>
+        <button type="submit" class="primary">Create account</button>
+        <button type="button" class="ghost" id="showLoginBtn">Back to sign in</button>
+      </form>
     </section>
 
     <section id="pendingView" class="view card narrow" hidden>
@@ -139,12 +150,17 @@
   <div class="sheet" id="staffMenu" hidden>
     <div class="sheet-panel" role="dialog" aria-label="Staff and permissions">
       <h2>Staff &amp; permissions</h2>
+      <p class="muted" id="supabaseStaffNote" hidden>
+        Accounts are created on the sign-in page (or in the Supabase dashboard). The
+        owner approves each account here and can switch its permissions off.
+      </p>
       <form id="addStaffForm" class="addStaff">
         <h3>Create a staff login</h3>
         <p class="muted">Enter a staff email and password, then share both with them. They can sign in right away; tick the permissions they should have.</p>
         <label>Staff email <input name="username" type="email" required maxlength="120" autocomplete="off" placeholder="staff@example.com" /></label>
         <label>Password <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" /></label>
         <label class="check"><input type="checkbox" name="canCreate" checked /><span>Allow this staff member to add new orders</span></label>
+        <label class="check"><input type="checkbox" name="canMark" checked /><span>Allow this staff member to mark stages</span></label>
         <button type="submit" class="primary">Create staff login</button>
         <p class="error" id="staffError" role="alert"></p>
       </form>
@@ -220,6 +236,8 @@
     </article>
   </template>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
