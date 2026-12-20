@@ -46,7 +46,7 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 ## Roles
 
 - **Owner** — creates/steps in for staff, approves or switches accounts off, grants permissions, and has full access. On GitHub Pages the owner account is provisioned once (see below); on the Node app the owner is seeded from `OWNER_USER` / `OWNER_PASS`.
-- **Staff** — sign in with an email and password. On GitHub Pages a new account starts unapproved and read-only; the owner approves it in **Staff & permissions** and chooses whether they can add orders, mark stages, or both. On the Node app the owner creates the login and sets permissions directly.
+- **Staff** — sign in with an email and password. On GitHub Pages the owner creates accounts in Supabase Authentication > Users, then approves each account in **Staff & permissions** and chooses whether it can add orders, mark stages, or both. On the Node app the owner creates the login and sets permissions directly.
 - Owners control **Approved**, **Mark stages**, and **Create orders** separately. A staff member can be allowed to mark stages without being allowed to create orders. All approved accounts on a given backend share the same order list.
 
 ## Running it
@@ -102,11 +102,12 @@ Use this when you want the public Pages site to share one order list without
 running the Node server.
 
 1. Create a Supabase project. In the SQL Editor run `supabase/pages-schema.sql`
-   (creates `profiles`, `orders`, the signup trigger, RLS policies, and adds both
-   tables to the realtime publication). It is standalone; you do not need
+   (creates `profiles`, `orders`, an account-profile trigger, RLS policies, and adds
+   both tables to the realtime publication). It is standalone; you do not need
    `supabase/schema.sql` for the Pages app.
-2. Enable Email authentication (Authentication > Providers). For easy sign-ups,
-   turn off "Confirm email"; otherwise users must confirm before signing in.
+2. Enable Email authentication (Authentication > Providers) and disable public
+   sign-ups. The Pages login screen is sign-in only; create staff accounts in
+   Supabase Authentication > Users, then approve them in the app.
 3. Copy the Project URL and the **anon (publishable)** key from Settings > API into
    `docs/config.js`:
 
@@ -120,8 +121,8 @@ running the Node server.
    Commit and push that file so Pages serves it. The anon key is designed to be
    public; RLS protects the data. Never put the service_role key in the browser or
    in this file.
-4. Provision the owner once. Sign up (or add) the owner's account in
-   Authentication > Users, then run:
+4. Provision the owner once. Add the owner's account in Authentication > Users,
+   then run:
 
    ```sql
    insert into public.profiles (id, email, username, role, can_mark, can_upload, approved)
@@ -133,20 +134,20 @@ running the Node server.
    ```
 
    Replace the email. Without an owner profile, nobody can approve staff.
-5. Open the Pages URL. Everyone signs in with email + password. New accounts are
-   read-only and "waiting for approval"; the owner approves them and toggles
-   permissions in **Staff & permissions**. Changes appear on other devices via
-   Supabase realtime, and refresh on focus/visibility if realtime is unavailable.
+5. Create each staff account from Authentication > Users in the Supabase dashboard
+   (public sign-ups are disabled). Open the Pages URL and sign in as the owner.
+   Approve staff and set their permissions in **Staff & permissions**. Changes appear
+   on other devices via Supabase realtime, and refresh on focus/visibility if needed.
 6. If live updates do not arrive, check Authentication > Database > Realtime (or
    rerun the `alter publication` lines from `pages-schema.sql`) so `orders` and
    `profiles` are published.
 
 Notes:
 
-- The Pages app cannot create auth users with the anon key, so staff accounts are
-  created on the sign-in page (self sign-up) or in the Supabase dashboard, then
-  approved by the owner. The old local "create staff login" form only exists in
-  per-browser fallback mode.
+- The Pages app never creates public accounts. Create staff users in the Supabase
+  dashboard (or use the Node server, where the owner creates staff logins), then
+  approve and grant permissions in **Staff & permissions**. The old local staff
+  controls are a per-browser fallback and do not synchronize across devices.
 - RLS blocks staff from editing their own profile, so they cannot escalate their
   role or permissions. Only the owner has a profile-update policy.
 - Writes are also enforced by RLS: add orders needs `can_upload`, ticking stages

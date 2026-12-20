@@ -562,12 +562,9 @@ function savePasswords(passwords) {
 // same password is required, so another person cannot use the email.
 function checkPassword(email, password) {
   const passwords = loadPasswords();
-  if (!(email in passwords)) {
-    passwords[email] = digestPassword(password);
-    savePasswords(passwords);
-    return true;
-  }
-  return passwords[email] === digestPassword(password);
+  // Local fallback only accepts accounts that already exist on this device.
+  // New staff accounts must be provisioned by the owner in the shared backend.
+  return email in passwords && passwords[email] === digestPassword(password);
 }
 
 function isOwner() {
@@ -707,74 +704,6 @@ function applyLogin() {
     $('#whoNote').textContent = `${user} · ${mode}`;
   }
 }
-
-$('#showSignupBtn').addEventListener('click', () => {
-  $('#loginForm').hidden = true;
-  $('#signupForm').hidden = false;
-  $('#signupError').textContent = '';
-});
-
-$('#showLoginBtn').addEventListener('click', () => {
-  $('#signupForm').hidden = true;
-  $('#loginForm').hidden = false;
-  $('#loginError').textContent = '';
-});
-
-$('#signupForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const form = new FormData(e.target);
-  const email = normalizeEmail(form.get('username'));
-  const password = String(form.get('password') ?? '');
-  $('#signupError').textContent = '';
-  if (!email) {
-    $('#signupError').textContent = 'Enter your email to create an account.';
-    return;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    $('#signupError').textContent = 'Enter a valid email address.';
-    return;
-  }
-  if (password.length < 6) {
-    $('#signupError').textContent = 'Password must be at least 6 characters.';
-    return;
-  }
-  if (USE_SUPABASE) {
-    const { data, error } = await supabase.auth.signUp({ email, password });
-    if (error) {
-      $('#signupError').textContent = error.message;
-      return;
-    }
-    if (data.session) {
-      session = data.session;
-      await loadProfile();
-      applyLogin();
-      if (profile?.approved && !profile.removed) await refreshOrders();
-    } else {
-      $('#signupError').textContent = 'Account created. Confirm your email if required, then sign in and ask the owner to approve it.';
-    }
-    e.target.reset();
-    return;
-  }
-  // Local mode: this browser's first account becomes the owner.
-  const passwords = loadPasswords();
-  if (email in passwords) {
-    $('#signupError').textContent = 'That email already has a login. Sign in instead.';
-    return;
-  }
-  passwords[email] = digestPassword(password);
-  savePasswords(passwords);
-  const staff = loadStaff();
-  staff[email] = 'view';
-  saveStaff(staff);
-  if (!localStorage.getItem(OWNER_EMAIL_KEY)) {
-    localStorage.setItem(OWNER_EMAIL_KEY, email);
-    localStorage.setItem(OWNER_KEY, '1');
-  }
-  setSignedIn(email, email === ownerEmail());
-  applyLogin();
-  refreshOrders();
-  e.target.reset();
-});
 
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();

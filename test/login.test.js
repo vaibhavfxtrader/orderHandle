@@ -1,8 +1,6 @@
-// Login behaviour for the GitHub Pages build: the page starts on the sign-in
-// screen, people sign in with email + password (no owner checkbox), the owner
-// is recognised by the owner email, a new staff email signs in right away in
-// view mode (no approval step), the owner can change or remove staff, and
-// signing out returns to the login screen.
+// Login behaviour for the GitHub Pages build: it starts on sign-in only (no
+// public account creation), signs in provisioned users, and lets the owner
+// change/remove staff while staff permissions remain enforced.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -25,7 +23,9 @@ assert.ok(html.includes('id="pendingView"'), 'missing pending approval view');
 assert.ok(html.includes('id="logoutBtn"'), 'missing sign out button');
 assert.ok(html.includes('id="addStaffForm"'), 'missing create staff login form');
 assert.ok(/name="canCreate"[^>]*checked/.test(html), 'add-order permission should be ticked by default');
-assert.ok(src.includes('localStorage.setItem(OWNER_EMAIL_KEY, email)'), 'first local account provisions the owner email');
+assert.ok(!html.includes('signupForm'), 'public account-creation form is absent');
+assert.ok(!html.includes('showSignupBtn'), 'public account-creation button is absent');
+assert.ok(!src.includes('auth.signUp'), 'the Pages app cannot create public Supabase accounts');
 
 function makeEl(tag = 'div') {
   const node = {
@@ -108,23 +108,23 @@ assert.equal(getEl('#appView').hidden, true, 'orders should be hidden when signe
 assert.equal(getEl('#logoutBtn').hidden, true, 'sign out hidden when signed out');
 console.log('starts on the sign-in screen');
 
-// 3. In local fallback mode the first account created on this browser becomes
-// its owner; later sign-ins are staff accounts and default to view-only.
-function signUp(email, password) {
-  globalThis.FormData = class {
-    get(n) {
-      if (n === 'username') return email;
-      if (n === 'password') return password;
-      return null;
-    }
-  };
-  getEl('#signupForm').handlers.submit({ preventDefault() {}, target: makeEl('form') });
+// 3. Previously provisioned local accounts can still sign in. Shared staff
+// accounts are provisioned by the owner in the Supabase/Node backend.
+function digestPassword(password) {
+  let hash = 5381;
+  for (let i = 0; i < password.length; i++) hash = ((hash << 5) + hash + password.charCodeAt(i)) >>> 0;
+  return `d1:${hash.toString(16)}`;
 }
-signUp(OWNER_EMAIL, OWNER_PASSWORD);
-assert.equal(store.get('gemstone-owner-email'), OWNER_EMAIL, 'first signup provisions owner');
-assert.equal(store.get('gemstone-owner'), '1', 'first account is marked as owner');
-assert.equal(getEl('#appView').hidden, false, 'owner opens orders after signup');
+store.set('gemstone-owner-email', OWNER_EMAIL);
+store.set('gemstone-staff-passwords', JSON.stringify({
+  [OWNER_EMAIL]: digestPassword(OWNER_PASSWORD),
+  [RAVI]: digestPassword('ravi-pass'),
+}));
+signIn(OWNER_EMAIL, OWNER_PASSWORD);
+assert.equal(getEl('#appView').hidden, false, 'provisioned owner opens orders');
 getEl('#logoutBtn').handlers.click();
+// Legacy local fallback accounts are browser-local only; shared staff accounts
+// in Supabase/Node mode are provisioned by the owner, never through public signup.
 signIn(RAVI, 'ravi-pass');
 assert.equal(store.get('gemstone-login-name'), RAVI, 'email remembered on this device');
 assert.equal(getEl('#pendingView').hidden, true, 'no waiting screen for staff');

@@ -1,10 +1,11 @@
 -- Schema for the GitHub Pages client-side Supabase app (no server).
--- Supabase Auth handles sign-in/sign-up; `profiles` holds role + permissions
--- keyed to the auth user, and `orders` shares one list across all devices.
+-- Supabase Auth handles sign-in; `profiles` holds role + permissions keyed to
+-- the auth user, and `orders` shares one list across all devices.
 --
--- Run after supabase/schema.sql (or standalone) in the SQL editor. Enable
--- Email auth in Authentication > Providers. The service_role key stays
--- server-side only; the browser uses the anon (publishable) key with RLS.
+-- Run after supabase/schema.sql (or standalone) in the SQL editor. Disable
+-- public email sign-ups in Authentication > Providers. Staff accounts are added
+-- by the owner in the Supabase dashboard. The service_role key stays server-side;
+-- the browser uses the anon (publishable) key with RLS.
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -34,7 +35,7 @@ create table if not exists public.orders (
   events jsonb not null default '[]'
 );
 
--- Auto-create a profile when a auth user is created (sign-up or dashboard add).
+-- Auto-create a profile when the owner adds an auth user in the dashboard.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql security definer set search_path = public as $$
