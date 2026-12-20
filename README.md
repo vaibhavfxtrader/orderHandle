@@ -3,12 +3,11 @@
 **Live website:** https://vaibhavfxtrader.github.io/orderHandle/
 
 For your computer and phone to share the same login and orders, GitHub Pages
-must be connected to a Supabase project. Supabase credentials are project-specific
-and were not present in the repository or environment when this was set up, so
-`docs/config.js` still needs the Project URL and anon/publishable key copied from
-your Supabase dashboard before shared sign-in can work. Do not put a service-role
-key in Pages or this file. See the Pages setup section below; desktop `data.json`
-orders must also be imported into Supabase once to appear on the phone.
+uses the Supabase project `ouzdrjltbxeovzxkqzxl` (URL set in `docs/config.js`).
+Shared sign-in still needs that project's anon/publishable key in the same config;
+without it, the site stays safely disconnected. Never put the service-role key in
+Pages or this file. See the Pages setup section below; desktop `data.json` orders
+must also be imported into Supabase once to appear on the phone.
 
 Order tracking for gemstone cutting: orders are written with each stone's colour and
 per-shape size, then move through five production stages, ticked one at a time.
@@ -119,9 +118,9 @@ running the Node server.
    sign-ups. The Pages login screen is sign-in only; create staff accounts in
    Supabase Authentication > Users, then approve them in the app. Use the Node
    server instead if you need the owner to create email/password staff logins in-app.
-3. Copy the Project URL and the **anon (publishable)** key from Settings > API into
-   `docs/config.js` (these cannot be filled automatically because they are specific
-   to your Supabase project):
+3. The Project URL is configured in `docs/config.js` as
+   `https://ouzdrjltbxeovzxkqzxl.supabase.co`. Copy the project's **anon
+   (publishable)** key from Settings > API into that file:
 
    ```js
    window.SUPABASE_CONFIG = {
@@ -156,7 +155,7 @@ running the Node server.
    `https://vaibhavfxtrader.github.io/orderHandle/`. Ensure the Supabase project is
    active and its URL/anon key match the same project where you ran the Pages schema.
    A placeholder/wrong project URL will fail login on mobile and desktop alike.
-6. If live updates do not arrive, check Authentication > Database > Realtime (or
+7. If live updates do not arrive, check Authentication > Database > Realtime (or
    rerun the `alter publication` lines from `pages-schema.sql`) so `orders` and
    `profiles` are published.
 

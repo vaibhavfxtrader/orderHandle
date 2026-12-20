@@ -30,7 +30,8 @@ assert.ok(!src.includes('auth.signUp'), 'the Pages app cannot create public Supa
 const pagesConfig = fs.readFileSync(new URL('../docs/config.js', import.meta.url), 'utf8');
 const hasPagesUrl = /url:\s*"https:\/\/[^"]+\.supabase\.co"/.test(pagesConfig);
 const hasAnonKey = /anonKey:\s*"[^"]+"/.test(pagesConfig);
-assert.equal(hasPagesUrl, hasAnonKey, 'shared Supabase URL and anon key are configured together');
+assert.equal(hasPagesUrl, true, 'provided Supabase project URL is configured');
+if (!hasAnonKey) assert.match(pagesConfig, /anonKey:\s*""/, 'missing anon key is explicit and never guessed');
 assert.ok(html.includes('id="connectionNote"'), 'shared connection status is visible');
 assert.ok(html.includes('id="legacyExportBtn"'), 'legacy device data can be exported for migration');
 assert.match(src, /const backup = JSON\.parse\(await file\.text\(\)\);\s*const sourceOrders = Array\.isArray\(backup\) \? backup : backup\?\.orders;/, 'computer data.json import is supported');
