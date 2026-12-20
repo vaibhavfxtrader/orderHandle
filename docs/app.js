@@ -12,13 +12,14 @@ const STAGES = [
 const CONFIG = window.SUPABASE_CONFIG || {};
 const USE_SUPABASE = Boolean(CONFIG.url && CONFIG.anonKey);
 const IS_PAGES_PRODUCTION = window.location?.hostname === 'vaibhavfxtrader.github.io';
+const CAN_USE_LOCAL_ACCOUNTS = !IS_PAGES_PRODUCTION && window.location?.hostname === 'localhost';
 let supabase = null;
 let session = null;
 let profile = null;
 
 const STORAGE_KEY = 'gemstone-orders-v1';
 const LOGIN_KEY = 'gemstone-login-name';
-// Legacy local-mode keys are retained only for backwards-compatible backup import.
+// Device-local passwords and staff permissions are only used in localhost tests.
 const STAFF_KEY = 'gemstone-staff-approvals';
 const OWNER_KEY = 'gemstone-owner';
 const OWNER_EMAIL_KEY = 'gemstone-owner-email';
@@ -89,7 +90,7 @@ async function refreshOrders() {
     renderOrders();
     return;
   }
-  orders = IS_PAGES_PRODUCTION ? [] : migrateStageLayout(loadOrders());
+  orders = CAN_USE_LOCAL_ACCOUNTS ? migrateStageLayout(loadOrders()) : [];
   if (!$('#appView').hidden) renderOrders();
 }
 // ---- Supabase auth and live updates ----
@@ -166,6 +167,7 @@ function updateBanner() {
   if (banner && USE_SUPABASE) {
     $('#loginForm').querySelector('button[type="submit"]').disabled = false;
     $('#loginError').textContent = '';
+    $('#legacyExportBtn').hidden = true;
     banner.textContent = '✓ Orders are stored in Supabase and sync across devices when you are signed in.';
     banner.classList.add('shared');
     $('#connectionNote').textContent = 'Secure shared sign-in is ready.';
@@ -176,11 +178,12 @@ function updateBanner() {
     banner.textContent = 'Shared sign-in is not configured yet. Ask the site owner to connect Supabase before signing in; this site will not save separate orders on this phone.';
     banner.classList.add('warning');
   }
+  $('#legacyExportBtn').hidden = !CAN_USE_LOCAL_ACCOUNTS;
   const note = $('#connectionNote');
   if (note) note.textContent = 'Shared sign-in is unavailable until the site owner configures its cloud database.';
   const submit = $('#loginForm').querySelector('button[type="submit"]');
   if (submit) submit.disabled = true;
-  $('#legacyExportBtn').hidden = false;
+  $('#legacyExportBtn').hidden = CAN_USE_LOCAL_ACCOUNTS;
   $('#loginError').textContent = 'Shared sign-in is not configured. Contact the site owner.';
 }
 
@@ -555,6 +558,7 @@ $('#drawDialog').addEventListener('click', (e) => {
 
 function currentUser() {
   if (USE_SUPABASE) return profile?.email || session?.user?.email || '';
+  if (!CAN_USE_LOCAL_ACCOUNTS) return '';
   return (localStorage.getItem(LOGIN_KEY) ?? '').trim();
 }
 
@@ -735,7 +739,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
   const form = new FormData(e.target);
   const email = normalizeEmail(form.get('username'));
   const password = String(form.get('password') ?? '');
-  if (!USE_SUPABASE && IS_PAGES_PRODUCTION) {
+  if (!USE_SUPABASE && !CAN_USE_LOCAL_ACCOUNTS) {
     $('#loginError').textContent = 'Shared sign-in is not configured. Contact the site owner.';
     return;
   }
@@ -821,7 +825,7 @@ $('#pendingLogoutBtn').addEventListener('click', async () => {
 // Staff accounts for the Pages app are created in Supabase, never on one device.
 $('#addStaffForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (USE_SUPABASE || IS_PAGES_PRODUCTION) return;
+  if (USE_SUPABASE || !CAN_USE_LOCAL_ACCOUNTS) return;
   const form = new FormData(e.target);
   const email = normalizeEmail(form.get('username'));
   const password = String(form.get('password') ?? '');
@@ -864,7 +868,7 @@ async function renderStaff() {
     return;
   }
   const list = $('#staffList');
-  if (IS_PAGES_PRODUCTION) {
+  if (!CAN_USE_LOCAL_ACCOUNTS) {
     list.replaceChildren(el('p', 'muted', 'Shared staff management is unavailable until the site owner configures Supabase.'));
     return;
   }
@@ -1290,7 +1294,10 @@ function exportOrders(list) {
 }
 
 $('#exportBtn').addEventListener('click', () => exportOrders(orders));
-$('#legacyExportBtn').addEventListener('click', () => exportOrders(loadOrders()));
+$('#legacyExportBtn').addEventListener('click', () => {
+  if (!CAN_USE_LOCAL_ACCOUNTS) return;
+  exportOrders(loadOrders());
+});
 
 $('#importBtn').addEventListener('click', () => $('#importFile').click());
 
@@ -1354,10 +1361,10 @@ $('#importFile').addEventListener('change', async (e) => {
 });
 
 updateBanner();
-$('#addStaffForm').hidden = USE_SUPABASE || IS_PAGES_PRODUCTION;
+$('#addStaffForm').hidden = USE_SUPABASE || !CAN_USE_LOCAL_ACCOUNTS;
 $('#supabaseStaffNote').hidden = !USE_SUPABASE;
-$('#exportBtn').hidden = IS_PAGES_PRODUCTION && !USE_SUPABASE;
-$('#importBtn').hidden = IS_PAGES_PRODUCTION && !USE_SUPABASE;
+$('#exportBtn').hidden = !USE_SUPABASE && !CAN_USE_LOCAL_ACCOUNTS;
+$('#importBtn').hidden = !USE_SUPABASE && !CAN_USE_LOCAL_ACCOUNTS;
 
 if (USE_SUPABASE) {
   initBackend().catch((err) => {
@@ -1365,7 +1372,7 @@ if (USE_SUPABASE) {
     $('#loginError').textContent = `Could not connect to shared sign-in: ${err.message}`;
     applyLogin();
   });
-} else if (IS_PAGES_PRODUCTION) {
+} else if (!CAN_USE_LOCAL_ACCOUNTS) {
   updateBanner();
   applyLogin();
   orders = [];

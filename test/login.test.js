@@ -27,16 +27,23 @@ assert.ok(/name="canCreate"[^>]*checked/.test(html), 'add-order permission shoul
 assert.ok(!html.includes('signupForm'), 'public account-creation form is absent');
 assert.ok(!html.includes('showSignupBtn'), 'public account-creation button is absent');
 assert.ok(!src.includes('auth.signUp'), 'the Pages app cannot create public Supabase accounts');
+const pagesConfig = fs.readFileSync(new URL('../docs/config.js', import.meta.url), 'utf8');
+const hasPagesUrl = /url:\s*"https:\/\/[^"]+\.supabase\.co"/.test(pagesConfig);
+const hasAnonKey = /anonKey:\s*"[^"]+"/.test(pagesConfig);
+assert.equal(hasPagesUrl, hasAnonKey, 'shared Supabase URL and anon key are configured together');
 assert.ok(html.includes('id="connectionNote"'), 'shared connection status is visible');
 assert.ok(html.includes('id="legacyExportBtn"'), 'legacy device data can be exported for migration');
+assert.match(src, /const backup = JSON\.parse\(await file\.text\(\)\);\s*const sourceOrders = Array\.isArray\(backup\) \? backup : backup\?\.orders;/, 'computer data.json import is supported');
+assert.match(src, /for \(const incoming of missing\)/, 'orders from the backup are written to shared storage');
 assert.match(src, /window\.supabase\?\.createClient/, 'missing Supabase client gives a useful setup failure');
 assert.match(src, /Shared sign-in is not configured/, 'missing cloud config does not pretend login succeeded');
 assert.match(src, /window\.supabase\.createClient\(CONFIG\.url, CONFIG\.anonKey, \{\s*auth: \{ persistSession: true, autoRefreshToken: true, detectSessionInUrl: true \}/, 'phone login persists and refreshes sessions');
 assert.match(src, /IS_PAGES_PRODUCTION[\s\S]*?github\.io/, 'published Pages build is detected');
-assert.match(src, /if \(!USE_SUPABASE && IS_PAGES_PRODUCTION\)/, 'published sign-in never uses device-local passwords');
-assert.match(src, /orders = USE_SUPABASE \|\| IS_PAGES_PRODUCTION \? \[\]/, 'published orders do not silently fall back to localStorage');
+assert.match(src, /if \(!USE_SUPABASE && !CAN_USE_LOCAL_ACCOUNTS\)/, 'published sign-in never uses device-local passwords');
+assert.match(src, /orders = CAN_USE_LOCAL_ACCOUNTS \? migrateStageLayout\(loadOrders\(\)\) : \[\]/, 'published orders do not silently fall back to localStorage');
 assert.match(src, /const sourceOrders = Array\.isArray\(backup\) \? backup : backup\?\.orders/, 'import accepts the computer data.json order format');
 assert.match(src, /createdAt: order\.createdAt \?\? order\.created_at/, 'import maps server order timestamps');
+
 
 function makeEl(tag = 'div') {
   const node = {
@@ -148,8 +155,9 @@ assert.equal(JSON.parse(store.get('gemstone-staff-approvals'))[RAVI], 'view', 'n
 console.log('staff sign in needs no approval (view mode)');
 // Published builds are guarded separately from this local test-only adapter.
 assert.match(src, /IS_PAGES_PRODUCTION[\s\S]*?github\.io/, 'published Pages build is detected');
-assert.match(src, /if \(!USE_SUPABASE && IS_PAGES_PRODUCTION\)/, 'published sign-in never uses device-local passwords');
-assert.match(src, /orders = USE_SUPABASE \|\| IS_PAGES_PRODUCTION \? \[\]/, 'published orders do not silently fall back to localStorage');
+assert.match(src, /CAN_USE_LOCAL_ACCOUNTS = !IS_PAGES_PRODUCTION && window\.location\?\.hostname === 'localhost'/, 'local test accounts are restricted to localhost');
+assert.match(src, /if \(!USE_SUPABASE && !CAN_USE_LOCAL_ACCOUNTS\)/, 'published sign-in never uses device-local passwords');
+assert.match(src, /orders = CAN_USE_LOCAL_ACCOUNTS \? migrateStageLayout\(loadOrders\(\)\) : \[\]/, 'published orders do not silently fall back to localStorage');
 
 // The owner password is fixed: a wrong one is refused.
 getEl('#logoutBtn').handlers.click();

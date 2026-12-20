@@ -2,12 +2,13 @@
 
 **Live website:** https://vaibhavfxtrader.github.io/orderHandle/
 
-For your computer and phone to share the same login and orders, the GitHub Pages
-site must be connected to Supabase. Its source config currently has empty URL and
-anon-key values, so Pages mode cannot authenticate or synchronize yet. Until those
-are filled with the real project details, use the same deployed Node server URL on
-both devices; data stored in `data.json` on the computer is not automatically sent
-to GitHub Pages or Supabase.
+For your computer and phone to share the same login and orders, GitHub Pages
+must be connected to a Supabase project. Supabase credentials are project-specific
+and were not present in the repository or environment when this was set up, so
+`docs/config.js` still needs the Project URL and anon/publishable key copied from
+your Supabase dashboard before shared sign-in can work. Do not put a service-role
+key in Pages or this file. See the Pages setup section below; desktop `data.json`
+orders must also be imported into Supabase once to appear on the phone.
 
 Order tracking for gemstone cutting: orders are written with each stone's colour and
 per-shape size, then move through five production stages, ticked one at a time.
@@ -151,6 +152,10 @@ running the Node server.
    (public sign-ups are disabled). Open the Pages URL and sign in as the owner.
    Approve staff and set their permissions in **Staff & permissions**. Changes appear
    on other devices via Supabase realtime, and refresh on focus/visibility if needed.
+6. Configure Redirect URLs under Authentication > URL Configuration to include
+   `https://vaibhavfxtrader.github.io/orderHandle/`. Ensure the Supabase project is
+   active and its URL/anon key match the same project where you ran the Pages schema.
+   A placeholder/wrong project URL will fail login on mobile and desktop alike.
 6. If live updates do not arrive, check Authentication > Database > Realtime (or
    rerun the `alter publication` lines from `pages-schema.sql`) so `orders` and
    `profiles` are published.

@@ -57,7 +57,7 @@ globalThis.localStorage = {
   setItem: (k, v) => store.set(k, v),
   removeItem: (k) => store.delete(k),
 };
-globalThis.window = { scrollTo() {} };
+globalThis.window = { scrollTo() {}, location: { hostname: 'localhost' } };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};
 
