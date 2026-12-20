@@ -7,22 +7,21 @@ const STAGES = [
   { key: 'ready', label: 'Ready' },
 ];
 
-// Public Supabase settings from config.js. When they are empty the page falls
-// back to the old per-browser localStorage mode.
+// Shared mode requires the public URL and anon key in docs/config.js. Do not
+// silently fall back to device-local accounts/orders on the Pages sign-in page.
 const CONFIG = window.SUPABASE_CONFIG || {};
 const USE_SUPABASE = Boolean(CONFIG.url && CONFIG.anonKey);
+const IS_PAGES_PRODUCTION = window.location?.hostname === 'vaibhavfxtrader.github.io';
 let supabase = null;
 let session = null;
 let profile = null;
 
 const STORAGE_KEY = 'gemstone-orders-v1';
 const LOGIN_KEY = 'gemstone-login-name';
-// Staff approvals live on this device in local mode: the owner ticks who may open the orders.
+// Legacy local-mode keys are retained only for backwards-compatible backup import.
 const STAFF_KEY = 'gemstone-staff-approvals';
 const OWNER_KEY = 'gemstone-owner';
-// The local-mode owner email, set when the first account is created on that device.
 const OWNER_EMAIL_KEY = 'gemstone-owner-email';
-// Passwords for accounts created on this device (a digest, never plain text).
 const PASS_KEY = 'gemstone-staff-passwords';
 // Orders saved before the Raw cutting stage used the old five-step numbering.
 const STORAGE_LAYOUT_KEY = 'gemstone-orders-stages';
@@ -65,7 +64,7 @@ function migrateStageLayout(list) {
 }
 
 let orders = [];
-orders = USE_SUPABASE ? [] : migrateStageLayout(loadOrders());
+orders = USE_SUPABASE || IS_PAGES_PRODUCTION ? [] : migrateStageLayout(loadOrders());
 
 // Persist the local list. In Supabase mode each mutation writes its own row and
 // updates this in-memory copy, so this only keeps the array in sync.
@@ -80,14 +79,17 @@ async function refreshOrders() {
   if (USE_SUPABASE) {
     const { data, error } = await supabase.from('orders').select('*').order('id');
     if (error) {
-      $('#storageNote').textContent = `Could not load orders: ${error.message}`;
+      $('#storageNote').textContent = `Could not load shared orders: ${error.message}`;
+      $('#sharedBanner').textContent = 'Could not load the shared orders. Check the Supabase connection and permissions.';
+      $('#sharedBanner').classList.add('warning');
       return;
     }
     orders = (data ?? []).map(rowToOrder);
+    $('#storageNote').textContent = `${orders.length} shared order${orders.length === 1 ? '' : 's'} · live cloud data`;
     renderOrders();
     return;
   }
-  orders = migrateStageLayout(loadOrders());
+  orders = IS_PAGES_PRODUCTION ? [] : migrateStageLayout(loadOrders());
   if (!$('#appView').hidden) renderOrders();
 }
 // ---- Supabase auth and live updates ----
@@ -112,10 +114,16 @@ async function loadProfile() {
 
 function initBackend() {
   if (!USE_SUPABASE) return Promise.resolve();
+  if (!window.supabase?.createClient) {
+    throw new Error('Shared sign-in service failed to load. Check your internet connection and reload.');
+  }
   supabase = window.supabase.createClient(CONFIG.url, CONFIG.anonKey, {
-    auth: { persistSession: true, detectSessionInUrl: false },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });
 
+  $('#loginError').textContent = '';
+  $('#loginForm').querySelector('button[type="submit"]').disabled = false;
+  $('#connectionNote').textContent = 'Connecting securely to the shared order database…';
   return supabase.auth.getSession().then(({ data: { session: current } }) => {
     session = current;
     if (current) {
@@ -126,6 +134,7 @@ function initBackend() {
     }
     applyLogin();
   }).then(() => {
+    $('#connectionNote').textContent = 'Secure shared sign-in is ready.';
     supabase.auth.onAuthStateChange((_event, next) => {
       session = next;
       if (next) {
@@ -155,8 +164,24 @@ function initBackend() {
 function updateBanner() {
   const banner = $('#sharedBanner');
   if (banner && USE_SUPABASE) {
+    $('#loginForm').querySelector('button[type="submit"]').disabled = false;
+    $('#loginError').textContent = '';
     banner.textContent = '✓ Orders are stored in Supabase and sync across devices when you are signed in.';
+    banner.classList.add('shared');
+    $('#connectionNote').textContent = 'Secure shared sign-in is ready.';
+    return;
   }
+  if (!IS_PAGES_PRODUCTION) return;
+  if (banner) {
+    banner.textContent = 'Shared sign-in is not configured yet. Ask the site owner to connect Supabase before signing in; this site will not save separate orders on this phone.';
+    banner.classList.add('warning');
+  }
+  const note = $('#connectionNote');
+  if (note) note.textContent = 'Shared sign-in is unavailable until the site owner configures its cloud database.';
+  const submit = $('#loginForm').querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  $('#legacyExportBtn').hidden = false;
+  $('#loginError').textContent = 'Shared sign-in is not configured. Contact the site owner.';
 }
 
 // Optional hooks: the app also runs in a minimal test sandbox without them.
@@ -710,6 +735,10 @@ $('#loginForm').addEventListener('submit', async (e) => {
   const form = new FormData(e.target);
   const email = normalizeEmail(form.get('username'));
   const password = String(form.get('password') ?? '');
+  if (!USE_SUPABASE && IS_PAGES_PRODUCTION) {
+    $('#loginError').textContent = 'Shared sign-in is not configured. Contact the site owner.';
+    return;
+  }
   if (!email) {
     $('#loginError').textContent = 'Enter your email to sign in.';
     return;
@@ -725,7 +754,9 @@ $('#loginForm').addEventListener('submit', async (e) => {
   if (USE_SUPABASE) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      $('#loginError').textContent = 'Wrong email or password.';
+      $('#loginError').textContent = /failed to fetch|network|load failed|timeout/i.test(error.message || '')
+        ? 'Could not reach the sign-in service. Check your internet connection and try again.'
+        : 'Wrong email or password.';
       return;
     }
     const { data: { session: next } } = await supabase.auth.getSession();
@@ -737,8 +768,8 @@ $('#loginForm').addEventListener('submit', async (e) => {
     e.target.reset();
     return;
   }
-  // The owner is recognised by the owner email stored on this device; everyone
-  // else needs a password recorded on this device.
+  // Legacy local account data cannot authenticate against the shared Pages app.
+  // Shared sign-in is always checked by Supabase above.
   if (isRemoved(email)) {
     // Removed by the owner: correct password signs in to the account-not-active screen.
     if (!checkPassword(email, password)) {
@@ -787,12 +818,10 @@ $('#pendingLogoutBtn').addEventListener('click', async () => {
 
 // ---------- owner: create staff logins and grant permissions on this device ----------
 
-// The owner creates a staff login on this device (local mode only). In Supabase
-// mode accounts are created on the sign-in page or in the Supabase dashboard,
-// and this form is hidden.
+// Staff accounts for the Pages app are created in Supabase, never on one device.
 $('#addStaffForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (USE_SUPABASE) return;
+  if (USE_SUPABASE || IS_PAGES_PRODUCTION) return;
   const form = new FormData(e.target);
   const email = normalizeEmail(form.get('username'));
   const password = String(form.get('password') ?? '');
@@ -835,6 +864,10 @@ async function renderStaff() {
     return;
   }
   const list = $('#staffList');
+  if (IS_PAGES_PRODUCTION) {
+    list.replaceChildren(el('p', 'muted', 'Shared staff management is unavailable until the site owner configures Supabase.'));
+    return;
+  }
   list.replaceChildren();
   const staff = loadStaff();
   // The owner always has full access, so only staff emails are listed.
@@ -899,7 +932,7 @@ async function renderSupabaseStaff() {
   const owner = (data ?? []).find((p) => p.role === 'owner');
   if (owner) list.append(el('p', 'muted', `Owner: ${owner.email}`));
   if (people.length === 0) {
-    list.append(el('p', 'muted', 'No staff accounts yet. Ask people to create an account on the sign-in page, then approve them here.'));
+    list.append(el('p', 'muted', 'No staff accounts yet. Add staff users in the Supabase dashboard, then approve them here.'));
     return;
   }
   for (const person of people) {
@@ -1246,25 +1279,42 @@ $('#newOrderForm').addEventListener('submit', async (e) => {
 
 // ---------- backup ----------
 
-$('#exportBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(orders, null, 2)], { type: 'application/json' });
+function exportOrders(list) {
+  const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const a = el('a');
+  const a = document.createElement('a');
   a.href = url;
   a.download = `gemstone-orders-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
-});
+}
+
+$('#exportBtn').addEventListener('click', () => exportOrders(orders));
+$('#legacyExportBtn').addEventListener('click', () => exportOrders(loadOrders()));
 
 $('#importBtn').addEventListener('click', () => $('#importFile').click());
 
 $('#importFile').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
-  if (!file) return;
+  if (!file || (!USE_SUPABASE && IS_PAGES_PRODUCTION)) return;
   try {
-    const incomingOrders = JSON.parse(await file.text());
-    if (!Array.isArray(incomingOrders)) throw new Error('That file is not an order backup.');
+    const backup = JSON.parse(await file.text());
+    const sourceOrders = Array.isArray(backup) ? backup : backup?.orders;
+    if (!Array.isArray(sourceOrders)) throw new Error('Choose an order backup or the computer data.json file.');
+    const userNames = new Map((backup.users ?? []).map((user) => [String(user.id), user.username]));
+    const incomingOrders = sourceOrders.map((order) => ({
+      ...order,
+      orderNo: order.orderNo ?? order.order_no,
+      createdAt: order.createdAt ?? order.created_at,
+      updatedAt: order.updatedAt ?? order.updated_at,
+      lines: (order.lines ?? []).map((line) => ({ ...line, size: line.size ?? order.size ?? '' })),
+      events: (order.events ?? []).map((event) => ({
+        ...event,
+        at: event.at ?? event.created_at,
+        worker: event.worker ?? event.by ?? userNames.get(String(event.user_id)) ?? '',
+      })),
+    }));
     if (USE_SUPABASE) {
       const known = new Set(orders.map((o) => `${o.orderNo}|${o.createdAt}`));
       const missing = incomingOrders.filter(
@@ -1289,8 +1339,10 @@ $('#importFile').addEventListener('change', async (e) => {
       renderOrders();
       return;
     }
-    const known = new Set(orders.map((o) => o.id));
-    const added = incomingOrders.filter((o) => o && !known.has(o.id));
+    const known = new Set(orders.map((o) => `${o.orderNo}|${o.createdAt}`));
+    const added = incomingOrders
+      .filter((o) => o && !known.has(`${o.orderNo}|${o.createdAt}`))
+      .map((o, index) => ({ ...o, id: Math.max(Date.now(), ...orders.map((row) => Number(row.id) || 0)) + index, createdBy: o.createdBy ?? o.created_by ?? 'Computer import' }));
     if (added.length === 0) return alert('Nothing new to import.');
     if (!confirm(`Import ${added.length} order(s) from this backup?`)) return;
     orders = orders.concat(added);
@@ -1302,14 +1354,22 @@ $('#importFile').addEventListener('change', async (e) => {
 });
 
 updateBanner();
-$('#addStaffForm').hidden = USE_SUPABASE;
+$('#addStaffForm').hidden = USE_SUPABASE || IS_PAGES_PRODUCTION;
 $('#supabaseStaffNote').hidden = !USE_SUPABASE;
+$('#exportBtn').hidden = IS_PAGES_PRODUCTION && !USE_SUPABASE;
+$('#importBtn').hidden = IS_PAGES_PRODUCTION && !USE_SUPABASE;
 
 if (USE_SUPABASE) {
   initBackend().catch((err) => {
     profileError = err.message;
+    $('#loginError').textContent = `Could not connect to shared sign-in: ${err.message}`;
     applyLogin();
   });
+} else if (IS_PAGES_PRODUCTION) {
+  updateBanner();
+  applyLogin();
+  orders = [];
+  renderOrders();
 } else {
   applyLogin();
   refreshOrders();

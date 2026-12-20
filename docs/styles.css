@@ -48,6 +48,10 @@ body {
   font-size: 0.9rem;
 }
 .banner strong { color: #fff; }
+.banner.warning { border-color: #9a6a35; background: #332619; color: #f2cf9d; }
+.banner.shared { border-color: #397454; background: #17281e; color: #9cdbb3; }
+.connectionNote { margin: 0 0 12px; font-size: 0.9rem; }
+.legacy-export { margin-top: 12px; width: 100%; }
 .who { display: flex; gap: 14px; align-items: center; color: var(--muted); font-size: 0.85rem; text-align: right; }
 
 main { max-width: 1000px; margin: 0 auto; padding: 22px 18px 40px; }

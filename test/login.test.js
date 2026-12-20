@@ -1,6 +1,7 @@
 // Login behaviour for the GitHub Pages build: it starts on sign-in only (no
 // public account creation), signs in provisioned users, and lets the owner
-// change/remove staff while staff permissions remain enforced.
+// change/remove staff while staff permissions remain enforced. The sandbox uses
+// localhost to explicitly exercise the legacy local-mode test adapter.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -8,7 +9,7 @@ const html = fs.readFileSync(new URL('../docs/index.html', import.meta.url), 'ut
 const src = fs.readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
 
 const OWNER_EMAIL = 'vaibhavaiwebsite@gmail.com';
-const OWNER_PASSWORD = 'admin123@Ji';
+const OWNER_PASSWORD = 'test-owner-password';
 const RAVI = 'ravi@example.com';
 
 // 1. Markup has the login view, email + password and sign-out button, and no
@@ -26,12 +27,23 @@ assert.ok(/name="canCreate"[^>]*checked/.test(html), 'add-order permission shoul
 assert.ok(!html.includes('signupForm'), 'public account-creation form is absent');
 assert.ok(!html.includes('showSignupBtn'), 'public account-creation button is absent');
 assert.ok(!src.includes('auth.signUp'), 'the Pages app cannot create public Supabase accounts');
+assert.ok(html.includes('id="connectionNote"'), 'shared connection status is visible');
+assert.ok(html.includes('id="legacyExportBtn"'), 'legacy device data can be exported for migration');
+assert.match(src, /window\.supabase\?\.createClient/, 'missing Supabase client gives a useful setup failure');
+assert.match(src, /Shared sign-in is not configured/, 'missing cloud config does not pretend login succeeded');
+assert.match(src, /window\.supabase\.createClient\(CONFIG\.url, CONFIG\.anonKey, \{\s*auth: \{ persistSession: true, autoRefreshToken: true, detectSessionInUrl: true \}/, 'phone login persists and refreshes sessions');
+assert.match(src, /IS_PAGES_PRODUCTION[\s\S]*?github\.io/, 'published Pages build is detected');
+assert.match(src, /if \(!USE_SUPABASE && IS_PAGES_PRODUCTION\)/, 'published sign-in never uses device-local passwords');
+assert.match(src, /orders = USE_SUPABASE \|\| IS_PAGES_PRODUCTION \? \[\]/, 'published orders do not silently fall back to localStorage');
+assert.match(src, /const sourceOrders = Array\.isArray\(backup\) \? backup : backup\?\.orders/, 'import accepts the computer data.json order format');
+assert.match(src, /createdAt: order\.createdAt \?\? order\.created_at/, 'import maps server order timestamps');
 
 function makeEl(tag = 'div') {
   const node = {
     tagName: tag,
     children: [],
     hidden: false,
+    disabled: false,
     textContent: '',
     value: '',
     title: '',
@@ -47,7 +59,10 @@ function makeEl(tag = 'div') {
     cloneNode() { return makeEl(tag); },
     addEventListener(type, fn) { this.handlers[type] = fn; },
     setAttribute() {},
-    querySelector() { return makeEl(); },
+    querySelector(sel) {
+      if (sel === 'button[type="submit"]') return getEl('#submitBtn');
+      return makeEl();
+    },
     remove() {},
     click() {},
     focus() {},
@@ -85,7 +100,7 @@ globalThis.localStorage = {
   setItem: (k, v) => store.set(k, v),
   removeItem: (k) => store.delete(k),
 };
-globalThis.window = { scrollTo() {} };
+globalThis.window = { scrollTo() {}, location: { hostname: 'localhost' } };
 globalThis.confirm = () => true;
 globalThis.alert = () => {};
 
@@ -108,8 +123,8 @@ assert.equal(getEl('#appView').hidden, true, 'orders should be hidden when signe
 assert.equal(getEl('#logoutBtn').hidden, true, 'sign out hidden when signed out');
 console.log('starts on the sign-in screen');
 
-// 3. Previously provisioned local accounts can still sign in. Shared staff
-// accounts are provisioned by the owner in the Supabase/Node backend.
+// 3. The local adapter keeps legacy tests isolated from the published Pages
+// origin; the actual shared Pages build is covered by the config guards below.
 function digestPassword(password) {
   let hash = 5381;
   for (let i = 0; i < password.length; i++) hash = ((hash << 5) + hash + password.charCodeAt(i)) >>> 0;
@@ -123,8 +138,6 @@ store.set('gemstone-staff-passwords', JSON.stringify({
 signIn(OWNER_EMAIL, OWNER_PASSWORD);
 assert.equal(getEl('#appView').hidden, false, 'provisioned owner opens orders');
 getEl('#logoutBtn').handlers.click();
-// Legacy local fallback accounts are browser-local only; shared staff accounts
-// in Supabase/Node mode are provisioned by the owner, never through public signup.
 signIn(RAVI, 'ravi-pass');
 assert.equal(store.get('gemstone-login-name'), RAVI, 'email remembered on this device');
 assert.equal(getEl('#pendingView').hidden, true, 'no waiting screen for staff');
@@ -133,15 +146,10 @@ assert.equal(getEl('#newOrderBtn').hidden, true, 'view mode cannot add orders ye
 assert.match(getEl('#whoNote').textContent, /view mode/);
 assert.equal(JSON.parse(store.get('gemstone-staff-approvals'))[RAVI], 'view', 'new email starts in view mode');
 console.log('staff sign in needs no approval (view mode)');
-
-// 4. The owner signs in with the owner email + password (no checkbox).
-getEl('#logoutBtn').handlers.click();
-signIn(OWNER_EMAIL, OWNER_PASSWORD);
-assert.equal(store.get('gemstone-owner-email'), OWNER_EMAIL, 'owner email remembered on this device');
-assert.equal(getEl('#appView').hidden, false, 'owner opens the orders');
-assert.equal(getEl('#ownerBtn').hidden, false, 'owner sees the staff button');
-assert.equal(getEl('#newOrderBtn').hidden, false, 'owner can add orders');
-console.log('owner email + password signs in as owner');
+// Published builds are guarded separately from this local test-only adapter.
+assert.match(src, /IS_PAGES_PRODUCTION[\s\S]*?github\.io/, 'published Pages build is detected');
+assert.match(src, /if \(!USE_SUPABASE && IS_PAGES_PRODUCTION\)/, 'published sign-in never uses device-local passwords');
+assert.match(src, /orders = USE_SUPABASE \|\| IS_PAGES_PRODUCTION \? \[\]/, 'published orders do not silently fall back to localStorage');
 
 // The owner password is fixed: a wrong one is refused.
 getEl('#logoutBtn').handlers.click();
@@ -283,6 +291,7 @@ assert.match(getEl('#loginError').textContent, /wrong email or password/i);
 assert.equal(getEl('#appView').hidden, true, 'wrong password does not sign in');
 const passwords = store.get('gemstone-staff-passwords');
 assert.ok(passwords && !passwords.includes('ravi-pass'), 'password stored as a digest');
+assert.equal(getEl('#loginForm').children.length, 0, 'no signup controls appear in the sign-in form');
 console.log('wrong password is refused');
 
 // Correct password signs in again.

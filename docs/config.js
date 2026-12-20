@@ -5,8 +5,8 @@
 // key must NEVER go here or in any browser code.
 //
 // Fill these in from Supabase > Project settings > API, then commit this file so
-// GitHub Pages can load it. Until they are filled in, the Pages app runs in its
-// local per-browser mode (orders are not shared).
+// GitHub Pages can load it. Without both values, sign-in is disabled on the
+// published Pages site and no separate per-browser dataset is created.
 window.SUPABASE_CONFIG = {
   url: "",
   anonKey: "",

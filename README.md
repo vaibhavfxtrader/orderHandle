@@ -2,12 +2,20 @@
 
 **Live website:** https://vaibhavfxtrader.github.io/orderHandle/
 
+For your computer and phone to share the same login and orders, the GitHub Pages
+site must be connected to Supabase. Its source config currently has empty URL and
+anon-key values, so Pages mode cannot authenticate or synchronize yet. Until those
+are filled with the real project details, use the same deployed Node server URL on
+both devices; data stored in `data.json` on the computer is not automatically sent
+to GitHub Pages or Supabase.
+
 Order tracking for gemstone cutting: orders are written with each stone's colour and
 per-shape size, then move through five production stages, ticked one at a time.
 
 The live GitHub Pages site opens with a sign-in screen. With Supabase filled in
 `docs/config.js` it stores orders in the cloud and shares one list across phones
-and tablets; without it, it saves orders in your own browser. The Node app in this
+and tablets; without it, sign-in is intentionally blocked on the published Pages
+site (legacy browser orders can still be exported for migration). The Node app in this
 repo is the server-backed version with password accounts, staff permissions granted
 by the owner, and one order list for everyone.
 
@@ -36,12 +44,13 @@ Stages must be ticked in order. The last one can be unticked to correct a mistak
 |---|---|---|
 | Sign-in | Supabase Auth (email + password); new accounts need owner approval | email + password |
 | Staff permissions | owner approves accounts and sets add-order / mark-stage permissions | owner creates staff logins, grants each permission, removes |
-| Shared order list | yes via Supabase when `docs/config.js` is filled; otherwise no — one list per browser/device | yes — one list for everyone on the server |
+| Shared order list | yes via Supabase when `docs/config.js` is filled; otherwise sign-in is disabled | yes — one list for everyone on the server |
 | Needs a server | no (Supabase is the backend) | yes |
 
-> Without Supabase configured, the Pages site is a per-browser fallback and does
-> not share data. Fill in `docs/config.js` (project URL + anon key) to turn on the
-> shared cloud mode. The service_role key must never be placed in `docs/`.
+> Without Supabase configured, the published Pages site will not allow sign-in or
+> show device-local data as if it were shared. Fill in `docs/config.js` (project URL
+> + anon key) to turn on shared cloud mode. The service_role key must never be placed
+> in `docs/`.
 
 ## Roles
 
@@ -107,9 +116,11 @@ running the Node server.
    `supabase/schema.sql` for the Pages app.
 2. Enable Email authentication (Authentication > Providers) and disable public
    sign-ups. The Pages login screen is sign-in only; create staff accounts in
-   Supabase Authentication > Users, then approve them in the app.
+   Supabase Authentication > Users, then approve them in the app. Use the Node
+   server instead if you need the owner to create email/password staff logins in-app.
 3. Copy the Project URL and the **anon (publishable)** key from Settings > API into
-   `docs/config.js`:
+   `docs/config.js` (these cannot be filled automatically because they are specific
+   to your Supabase project):
 
    ```js
    window.SUPABASE_CONFIG = {
@@ -120,9 +131,11 @@ running the Node server.
 
    Commit and push that file so Pages serves it. The anon key is designed to be
    public; RLS protects the data. Never put the service_role key in the browser or
-   in this file.
+   in this file. Check that the live `config.js` reports your non-empty values
+   before expecting phone sign-in or shared orders.
 4. Provision the owner once. Add the owner's account in Authentication > Users,
-   then run:
+   then run the owner-profile SQL below. This is the same email/password the owner
+   will use on both desktop and phone.
 
    ```sql
    insert into public.profiles (id, email, username, role, can_mark, can_upload, approved)
@@ -152,9 +165,12 @@ Notes:
   role or permissions. Only the owner has a profile-update policy.
 - Writes are also enforced by RLS: add orders needs `can_upload`, ticking stages
   needs `can_mark`, and only the owner can delete.
-- The old per-browser data is not migrated automatically. Export the browser
-  backup, then import it while signed in (it inserts orders that are not already
-  present by order number + creation time).
+- Old browser-local and Node `data.json` orders are not migrated automatically.
+  Export browser-local orders from that browser's sign-in page. For computer orders
+  stored in Node `data.json`, transfer a copy securely and import it in the Pages
+  dashboard using **Import a backup** after Supabase is configured. The Pages
+  importer accepts both order-backup JSON and the Node `data.json` document format.
+  Confirm the imported orders appear on both devices before relying on the shared list.
 
 ## Hosting
 
@@ -163,8 +179,10 @@ password once and shows it in the service's Environment tab.
 
 For the static site, publish the `docs/` folder with GitHub Pages: repository
 Settings > Pages > Source "Deploy from a branch", branch `main`, folder `/docs`.
-Fill in `docs/config.js` before relying on it for shared data (see the Supabase
-Pages section above).
+Fill in `docs/config.js` with the real Supabase Project URL and anon key before
+relying on phone sign-in or shared data (see the Supabase Pages section above).
+The Pages screen disables sign-in when those settings are missing rather than
+silently creating a separate device-local account/data list.
 
 ### Sharing across phones and tablets
 
@@ -185,7 +203,10 @@ and permission changes to every connected phone/tablet instantly — no reload.
 8. Any order created or stage ticked on one phone appears on all others immediately.
 
 Every member opens the same Render URL on their phone or tablet — no local Wi-Fi
-setup needed. All devices share one Supabase-backed order list, updated live.
+setup needed. All devices share one Supabase-backed order list, updated live. The
+currently published Pages site is separate from the computer's server `data.json`;
+connect it to Supabase and migrate/import the computer's orders before expecting
+those exact existing orders on the phone.
 
 ## Tests
 

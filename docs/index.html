@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f1512" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Gemstone order tracker with five-stage progress ticks." />
+  <meta name="description" content="Shared gemstone order tracker with owner and staff accounts." />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💎</text></svg>" />
   <title>Gemstone Orders</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -30,12 +32,14 @@
     <section id="loginView" class="view card narrow" hidden>
       <h1>Sign in</h1>
       <p class="muted">Sign in with the email and password provided by the owner. Staff accounts must be added by the owner.</p>
+      <p class="muted connectionNote" id="connectionNote" role="status" aria-live="polite"></p>
       <form id="loginForm">
         <label>Email * <input name="username" type="email" required maxlength="120" autocomplete="username" placeholder="you@example.com" /></label>
         <label>Password * <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" /></label>
         <p class="error" id="loginError" role="alert"></p>
         <button type="submit" class="primary">Sign in</button>
       </form>
+      <button type="button" class="ghost legacy-export" id="legacyExportBtn" hidden>Export this device's saved orders</button>
     </section>
 
     <section id="pendingView" class="view card narrow" hidden>
@@ -225,8 +229,8 @@
     </article>
   </template>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js" defer></script>
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
